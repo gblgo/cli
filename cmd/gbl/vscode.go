@@ -70,20 +70,26 @@ func planVSCode(adapter string) ([]ideFile, string, error) {
 			cli.TestRootEnv:    workspaceFolder,
 		},
 	}
-	launch := func(folder string) map[string]any {
+	project, err := os.Getwd()
+	if err != nil {
+		return nil, "", err
+	}
+	// Keep the old rendering for exact-match upgrades of untouched generated files.
+	launch := func(folder string, legacy bool) map[string]any {
 		configuration := func(name, mode string) map[string]any {
 			return map[string]any{
 				"name": name, "type": "go", "request": "launch",
 				"mode": mode, "program": folder, "env": enable,
 			}
 		}
-		return map[string]any{
-			"version": "0.2.0",
-			"configurations": []map[string]any{
-				configuration("GBL", "debug"),
-				configuration("GBL Test", "test"),
-			},
+		entries := []map[string]any{configuration("GBL", "debug"), configuration("GBL Test", "test")}
+		if !legacy {
+			name := filepath.Base(project)
+			run := configuration("gbl Run "+name, "debug")
+			run["noDebug"] = true
+			entries = []map[string]any{run, configuration("gbl Debug "+name, "debug"), configuration("gbl Test "+name, "test")}
 		}
+		return map[string]any{"version": "0.2.0", "configurations": entries}
 	}
 	config := func(obj map[string]any) string {
 		// All keys and leaf values are strings.
@@ -92,20 +98,20 @@ func planVSCode(adapter string) ([]ideFile, string, error) {
 	}
 	files, err := planIDEFiles(vsCodeDir, []ideFile{
 		{name: "settings.json", content: config(settings), previous: config(previous)},
-		{name: "launch.json", content: config(launch(workspaceFolder))},
+		{name: "launch.json", content: config(launch(workspaceFolder, false)), previous: config(launch(workspaceFolder, true))},
 	})
 	if !errors.Is(err, errIDEConflict) {
-		return files, "VS Code: open this folder and use Run Test, Debug Test or F5 (GBL).", err
+		return files, "VS Code: open this folder and use Run Test, Debug Test or F5.", err
 	}
-	workspace := func(options map[string]any) string {
+	workspace := func(options map[string]any, legacy bool) string {
 		return config(map[string]any{
 			"folders":  []map[string]string{{"name": "GBL App", "path": ".."}},
 			"settings": options,
-			"launch":   launch("${workspaceFolder:GBL App}"),
+			"launch":   launch("${workspaceFolder:GBL App}", legacy),
 		})
 	}
 	files, err = planIDEFiles(vsCodeDir, []ideFile{
-		{name: "GBL.code-workspace", content: workspace(settings), previous: workspace(previous)},
+		{name: "GBL.code-workspace", content: workspace(settings, false), previous: workspace(settings, true), legacy: []string{workspace(previous, true)}},
 	})
 	return files, "VS Code: existing files preserved. Open .vscode/GBL.code-workspace to enable Run Test and Debug Test.", err
 }

@@ -84,8 +84,10 @@ workspaces. Without a GBL plugin, choose one editor from the main package.
 - `gbl init --vscode` prepares project settings and private adapters in
   `~/.gbl/vscode/bin`. Install the Go extension and Delve for debugging. Open
   the generated `.vscode/GBL.code-workspace` if existing settings conflict.
+  The launcher names are `gbl Run <project>`, `gbl Debug <project>` and `gbl Test <project>`.
   Rerun setup to refresh the adapters after a CLI upgrade.
-- `gbl init --goland` writes GBL and GBL Test configurations in `.run/`.
+- `gbl init --goland` writes run and test configurations in `.run/`.
+  A project named `goDemo` gets `gbl Run goDemo` and `gbl Test goDemo`.
   Their Go before-launch tasks use `go run github.com/gblgo/cli/cmd/gbl@latest`
   with `prepare` or `prepare-test`. They need access to the module proxy for resolution.
 
