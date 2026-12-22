@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 362" width="440" height="362" fill="none">
+  <title>初光</title>
+  <defs>
+    <linearGradient id="first-light-core" gradientUnits="userSpaceOnUse" x1="220" y1="0" x2="220" y2="286">
+      <stop stop-color="#7785F9"/>
+      <stop offset=".1" stop-color="#7685F9"/>
+      <stop offset=".2" stop-color="#7380F8"/>
+      <stop offset=".4" stop-color="#6B71F7"/>
+      <stop offset=".6" stop-color="#6564F3"/>
+      <stop offset=".8" stop-color="#5F58F0"/>
+      <stop offset="1" stop-color="#584DEE"/>
+    </linearGradient>
+    <linearGradient id="first-light-wings" gradientUnits="userSpaceOnUse" x1="220" y1="120" x2="220" y2="362">
+      <stop stop-color="#737FF8"/>
+      <stop offset=".2" stop-color="#6966F5"/>
+      <stop offset=".4" stop-color="#614BEE"/>
+      <stop offset=".5" stop-color="#5C3EE9"/>
+      <stop offset=".7" stop-color="#5428DF"/>
+      <stop offset=".9" stop-color="#4E12D3"/>
+      <stop offset="1" stop-color="#4B0ACC"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#first-light-core)" d="M220 0C217 0 214.8 1.5 213.3 4.2L147.8 121.5C146 124.7 145.9 128.7 147.4 132.1L214.6 282.6C215.5 284.6 216.5 285.8 218.4 285.8C220.2 285.8 221.4 284.5 222.4 282.4L292.8 131.9C294.6 128.1 294.5 124.8 292.6 121.4L226.9 4.2C225.4 1.5 223 0 220 0Z"/>
+  <g fill="url(#first-light-wings)">
+    <path d="M0 129C0 123.5 4.4 120 10.2 121L113.7 139C119 139.9 121.7 141.2 124.2 146.5C144.5 189.9 166.3 236 185.9 280.5C198.4 308.9 213 338.6 213 351.5C213 357.8 209.6 362 203.3 362C199.6 362 197 360.6 194.4 357.9L94.1 255.5C80 241 73.6 234.5 66.8 225L1.9 134.3C.6 132.5 0 130.8 0 129Z"/>
+    <path d="M440 129C440 123.5 435.5 120 429.8 121L326.5 139C321.1 139.9 318.8 141.4 316.3 146.5L252.1 280.5C237.7 311.1 222.6 338.4 222.6 351.5C222.6 357.7 226.2 362 232.1 362C235.8 362 238.3 360.6 241 357.9L344.2 255.5C357.6 242.2 365.9 234.9 372.6 225L438.2 134.3C439.5 132.5 440 130.8 440 129Z"/>
+  </g>
+</svg>
