@@ -1,6 +1,6 @@
 # GBL CLI
 
-`gbl` scans active Go source files, generates a route table for
+`gbl` scans active Go source files, generates routes and optional HTTP clients for
 [GBL](https://github.com/gblgo/gbl) and passes it to Go as a build overlay.
 Generated files stay outside the application checkout. The application depends
 on the framework. The CLI is a separate development tool.
@@ -75,6 +75,60 @@ slash and nonempty path of each directive. It rejects multiple results and
 variadic handlers. At startup, `gbl.Run()` validates the complete paths, route
 conflicts, handler types and binding plans before listening. A successful build
 or a test that never starts the application can still miss a route conflict.
+
+## Declarative HTTP clients
+
+Import `_ "github.com/gblgo/cloud/client"` once in the application. Declare a
+typed variable next to the interface. The CLI fills it in the build overlay.
+
+```go
+// @Client("user-service")
+type UserClient interface {
+    // @Get("/users/{id}")
+    GetUser(id int64) (*User, error)
+
+    // @Post("/users")
+    CreateUser(ctx context.Context, user User) (*User, error)
+}
+
+var users UserClient
+```
+
+The CLI detects an optional first `context.Context` parameter on each method.
+`users.GetUser(id)` uses the configured client timeout. Calling
+`users.CreateUser(c.Context(), user)` also propagates the handler's cancellation
+and deadline. Methods return `error` or `(T, error)`.
+Client methods stay separate from incoming routes and their
+`@Group` prefixes. Export the variable, methods and data types in selected
+subpackages. Use package targets with `gbl run`, `gbl build` and `gbl test`
+to include the generated implementation.
+
+Enable `gbl.cloud.client.enabled` and configure the service instances in
+`application.yaml`. See the [client example and binding rules](https://github.com/gblgo/cloud/tree/main/client).
+This feature needs matching CLI and Cloud builds. Applications without
+`@Client` declarations keep their existing dependencies.
+
+Add a package function in a scanned file to prepare outgoing requests.
+Import `"net/http"` and `"github.com/gblgo/cloud/client"`.
+
+```go
+// @BeforeRequest
+func beforeRequest(in http.Header, req *client.Request) error {
+    if gray := in.Get("X-Gray"); gray == "beta" || gray == "stable" {
+        req.Header.Set("X-Gray", gray)
+    }
+    return nil
+}
+```
+
+The CLI binds the hook automatically. Use `@BeforeRequest("user-service")` to
+limit it to one service. Global hooks run first. An error stops the send.
+With matching GBL core, CLI and client versions, calls from the same handler
+share one read-only snapshot of the inbound headers. Change only `req.Header`,
+which belongs to this outgoing request. Hooks get a nil `in` for independent
+background calls. The overlay follows direct calls to local functions and
+concrete methods. Runtime-selected interfaces and stored callbacks may
+lose the association with the handler.
 
 ## IDE integration
 
