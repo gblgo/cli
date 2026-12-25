@@ -265,17 +265,17 @@ func writeIDEFiles(dir string, files []ideFile) error {
 
 // prepareIDE is the before-launch task. It only refreshes build inputs and
 // never installs tools or modifies user settings.
-func prepareIDE(src []byte, test bool) error {
+func prepareIDE(src []byte, test bool, sources ...overlay.Sources) error {
 	subdivide := ""
 	if test {
 		subdivide = testOverlayDir
 	}
-	_, err := refreshOverlay(src, subdivide, test)
+	_, err := refreshOverlay(src, subdivide, test, sources...)
 	return err
 }
 
 // refreshOverlay publishes build inputs in the project's selected per-user overlay cache.
-func refreshOverlay(src []byte, subdivide string, test bool) (string, error) {
+func refreshOverlay(src []byte, subdivide string, test bool, sources ...overlay.Sources) (string, error) {
 	project, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -288,5 +288,5 @@ func refreshOverlay(src []byte, subdivide string, test bool) (string, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
-	return overlay.Write(dir, src, test)
+	return overlay.Write(dir, src, test, sources...)
 }

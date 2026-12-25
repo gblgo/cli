@@ -23,10 +23,14 @@ import (
 // ManifestName is also referenced by GoLand's before-launch configuration.
 const ManifestName = "overlay.json"
 
+// Sources contains request-scoped handler copies for the active application.
+// Keys are absolute source paths. Only the Go tool sees these replacements.
+type Sources map[string][]byte
+
 // Run keeps generated inputs private to one invocation. In particular, two
 // tests running with different build tags cannot overwrite each other's routes.
 // The Go tool owns the output streams, including the test explorer's JSON.
-func Run(goTool, action string, args []string, src []byte, cover *Coverage) error {
+func Run(goTool, action string, args []string, src []byte, cover *Coverage, sources Sources) error {
 	params := []string{action}
 	if len(src) > 0 {
 		dir, err := os.MkdirTemp("", "gbl-routes-*")
@@ -34,7 +38,7 @@ func Run(goTool, action string, args []string, src []byte, cover *Coverage) erro
 			return err
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		manifest, err := Write(dir, src, action == cli.Test)
+		manifest, err := Write(dir, src, action == cli.Test, sources)
 		if err != nil {
 			return err
 		}
@@ -58,7 +62,7 @@ func Run(goTool, action string, args []string, src []byte, cover *Coverage) erro
 
 // Write publishes the manifest last. A build that has already read it keeps
 // its immutable source even when a later GoLand launch changes the routes.
-func Write(dir string, src []byte, test bool) (string, error) {
+func Write(dir string, src []byte, test bool, sources ...Sources) (string, error) {
 	if len(src) == 0 {
 		// An IDE build still passes -overlay after the last route is removed.
 		return publishOverlay(dir, map[string]string{})
@@ -86,7 +90,17 @@ func Write(dir string, src []byte, test bool) (string, error) {
 	if err = ReplaceFile(file, src); err != nil {
 		return "", err
 	}
-	return publishOverlay(dir, map[string]string{path: file})
+	files := map[string]string{path: file}
+	for _, group := range sources {
+		for original, data := range group {
+			copyPath := filepath.Join(dir, fmt.Sprintf("scope-%x.go", sha256.Sum256(data)))
+			if err := ReplaceFile(copyPath, data); err != nil {
+				return "", err
+			}
+			files[original] = copyPath
+		}
+	}
+	return publishOverlay(dir, files)
 }
 
 // publishOverlay writes the replacement mapping as a complete manifest and returns its path.

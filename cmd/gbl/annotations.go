@@ -21,12 +21,14 @@ import (
 var annotation = regexp.MustCompile(`^//\s*@([A-Za-z]+)\b(.*)$`)
 
 const (
-	scanDirective  = "Scan"
-	groupDirective = "Group"
+	scanDirective          = "Scan"
+	groupDirective         = "Group"
+	clientDirective        = "Client"
+	beforeRequestDirective = "BeforeRequest"
 )
 
 // directiveNames lists the supported case-sensitive annotations.
-var directiveNames = [...]string{scanDirective, groupDirective, "Get", "Post", "Put", "Delete", "Patch", "Head", "Options"}
+var directiveNames = [...]string{scanDirective, groupDirective, clientDirective, beforeRequestDirective, "Get", "Post", "Put", "Delete", "Patch", "Head", "Options"}
 
 // directive retains an annotation and its source location.
 type directive struct {
@@ -122,10 +124,17 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 	}
 	if selected {
 		for _, decl := range src.Decls {
+			if group, ok := decl.(*ast.GenDecl); ok && group.Tok == token.TYPE {
+				if err := d.parseClients(fs, src, group, pkg, consumed); err != nil {
+					return err
+				}
+				continue
+			}
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || fn.Doc == nil {
 				continue
 			}
+			var previous string
 			for _, comment := range fn.Doc.List {
 				a, err := parseSourceDirective(fs, comment, selected)
 				if err != nil {
@@ -134,7 +143,11 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 				if a.name == "" {
 					continue
 				}
-				if err := d.register(fn, pkg, a); err != nil {
+				if previous == beforeRequestDirective || (previous != "" && a.name == beforeRequestDirective) {
+					return fmt.Errorf("%s: @BeforeRequest must be the only annotation on %s", a.pos, fn.Name)
+				}
+				previous = a.name
+				if err := d.register(src, fn, pkg, a); err != nil {
 					return err
 				}
 				consumed[comment.Pos()] = true
@@ -152,6 +165,9 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 			}
 			if a.name == groupDirective {
 				return fmt.Errorf("%s: @Group must be above the package declaration", a.pos)
+			}
+			if a.name == clientDirective {
+				return fmt.Errorf("%s: @Client must be above an interface declaration", a.pos)
 			}
 			if selected && a.name != "" {
 				return fmt.Errorf("%s: @%s must be above an ordinary package function", a.pos, a.name)

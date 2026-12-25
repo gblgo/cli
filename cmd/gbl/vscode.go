@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gblgo/cli/cmd/gbl/internal/cli"
+	"github.com/gblgo/cli/cmd/gbl/internal/overlay"
 )
 
 const (
@@ -117,18 +118,26 @@ func planVSCode(adapter string) ([]ideFile, string, error) {
 }
 
 // debugManifest publishes a content-isolated overlay for Delve builds.
-func debugManifest(src []byte) (string, error) {
-	return refreshOverlay(src, fmt.Sprintf("debug/%x", sha256.Sum256(src)), false)
+func debugManifest(src []byte, sources overlay.Sources) (string, error) {
+	key := sha256.Sum256(src)
+	if len(sources) > 0 {
+		data, err := json.Marshal(sources)
+		if err != nil {
+			return "", err
+		}
+		key = sha256.Sum256(append(key[:], data...))
+	}
+	return refreshOverlay(src, fmt.Sprintf("debug/%x", key), false, sources)
 }
 
 // printDebugFlags prepares the overlay for a DAP launch's selected build inputs.
 // Quote the whole flag (Go's GOFLAGS syntax) to preserve spaces in home paths.
 // An empty result tells the adapter to leave its environment unchanged.
-func printDebugFlags(src []byte, defaults string) error {
+func printDebugFlags(src []byte, defaults string, sources overlay.Sources) error {
 	if len(src) == 0 {
 		return nil
 	}
-	path, err := debugManifest(src)
+	path, err := debugManifest(src, sources)
 	if err != nil {
 		return err
 	}
