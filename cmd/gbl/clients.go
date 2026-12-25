@@ -22,6 +22,7 @@ type clientDecl struct {
 	imports              fileImports
 	methods              []clientMethod
 	before               []requestHook
+	scoped               bool
 }
 
 type clientMethod struct {

@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/gblgo/cli/cmd/gbl/internal/cli"
+	"github.com/gblgo/cli/cmd/gbl/internal/overlay"
 )
 
 const (
@@ -195,7 +196,7 @@ type discovery struct {
 }
 
 // discover lists active packages and renders the route table for a main package.
-func discover(flags []string, test bool) ([]byte, error) {
+func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, error) {
 	targets := []string{"."}
 	scoped := mayHaveScan()
 	if !scoped {
@@ -221,6 +222,11 @@ func discover(flags []string, test bool) ([]byte, error) {
 	d.routes.applyGroups(d.groups)
 	if err := d.bindRequestHooks(); err != nil {
 		return nil, err
+	}
+	if len(d.before) > 0 && len(d.clients) > 0 && len(d.routes.calls) > 0 && len(sources) > 0 {
+		if err := d.scopeClients(flags, sources[0]); err != nil {
+			return nil, err
+		}
 	}
 	return renderRoutes(d.routes.calls, d.reserved, d.clients...)
 }

@@ -90,7 +90,7 @@ func CoverTool(args []string) error {
 			return errors.Join(err, outputErr)
 		}
 		_, err := fmt.Fprintln(os.Stdout,
-			strings.TrimRight(version.String(), "\r\n")+"-gbl-uncovered-routes-v1")
+			strings.TrimRight(version.String(), "\r\n")+"-gbl-uncovered-routes-v2")
 		return err
 	}
 	return cmd.Run()
@@ -110,9 +110,18 @@ func coverInputs(manifest string, params []string) ([]string, string, error) {
 	if err := json.Unmarshal(data, &files); err != nil {
 		return nil, "", err
 	}
+	// Go's coverage tool opens the original paths itself. Point it at
+	// request-scoped copies and only exclude the registration file.
+	params = append([]string(nil), params...)
 	matched := false
-	for _, arg := range params {
-		matched = matched || files.Replace[arg] != ""
+	for i, arg := range params {
+		if actual := files.Replace[arg]; actual != "" {
+			if filepath.Base(arg) == "zz_gbl_routes.go" {
+				matched = true
+			} else {
+				params[i] = actual
+			}
+		}
 	}
 	if !matched {
 		return params, "", nil

@@ -181,8 +181,8 @@ func parseGoArgs(action string, args []string, defaults string) (goArgs, error) 
 }
 
 // coverage selects the wrapper needed to exclude generated registration from covered builds.
-func (g *goArgs) coverage(action string, src []byte) (*overlay.Coverage, error) {
-	if !g.cover || action == cli.Test || len(src) == 0 {
+func (g *goArgs) coverage(action string, src []byte, scoped bool) (*overlay.Coverage, error) {
+	if !g.cover || action == cli.Test && !scoped || len(src) == 0 {
 		return nil, nil
 	}
 	wrapper, err := goWords(g.toolExec)

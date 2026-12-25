@@ -75,10 +75,15 @@ func (g *generator) genericName(c clientDecl, base ast.Expr, indices []ast.Expr)
 func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c clientDecl, m clientMethod) error {
 	paths := make(map[string]string)
 	var fields, query []string
+	receiver := impl
+	if c.scoped {
+		receiver = "r " + impl
+		fields = append(fields, "Incoming:r.incoming")
+	}
 	if hooks != "" {
 		fields = append(fields, "Before:"+hooks)
 	}
-	fmt.Fprintf(dst, "func (%s) %s(", impl, m.name)
+	fmt.Fprintf(dst, "func (%s) %s(", receiver, m.name)
 	var ctx string
 	for i, p := range m.params {
 		name := "a" + strconv.Itoa(i)

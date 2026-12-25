@@ -6,6 +6,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,6 +43,7 @@ Use // @Client("users") above a client interface with annotated HTTP methods.
 Declare one variable of that interface type in the same file for the CLI to fill.
 Client methods may take context.Context first to propagate cancellation and deadlines.
 Use // @BeforeRequest above func(http.Header, *client.Request) error to prepare outgoing requests.
+Read the shared inbound snapshot and write to req.Header. Use @BeforeRequest("users") for one service.
 Register global middleware and exception handlers in code before gbl.Run().
 Use package targets for build and test. Named .go files omit generated routes.
 Use "gbl run . -port 8080" to pass flags to the application.
@@ -142,23 +144,34 @@ func execute(action string, args []string) error {
 	}
 	test := action == cli.Test || action == cli.TestSource || action == cli.PrepareTest
 	// Debug builds reserve test identifiers without registering test-only handlers.
-	data, err := discover(flags.list, test || action == cli.DebugFlags)
+	sources := make(overlay.Sources)
+	data, err := discover(flags.list, test || action == cli.DebugFlags, sources)
 	if err != nil {
 		return err
 	}
 	switch action {
 	case cli.Prepare, cli.PrepareTest:
-		return prepareIDE(data, test)
+		return prepareIDE(data, test, sources)
 	case cli.DebugFlags:
-		return printDebugFlags(data, strings.TrimSpace(string(defaults)))
+		return printDebugFlags(data, strings.TrimSpace(string(defaults)), sources)
 	case cli.TestSource:
-		// The extension uses discovery diagnostics without running the application.
+		// GoLand publishes its own overlay. Carry scoped inputs in a Go
+		// comment so single-file projects keep the original protocol.
+		if len(sources) != 0 {
+			bundle, err := json.Marshal(sources)
+			if err != nil {
+				return err
+			}
+			if _, err = fmt.Fprintf(os.Stdout, "// gbl:scopes %s\n", bundle); err != nil {
+				return err
+			}
+		}
 		_, err := os.Stdout.Write(data)
 		return err
 	}
-	cover, err := flags.coverage(action, data)
+	cover, err := flags.coverage(action, data, len(sources) > 0)
 	if err != nil {
 		return err
 	}
-	return overlay.Run(cli.GoTool, action, flags.args, data, cover)
+	return overlay.Run(cli.GoTool, action, flags.args, data, cover, sources)
 }
