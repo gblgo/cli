@@ -184,6 +184,8 @@ type discovery struct {
 	plan scanPlan
 	// routes collects route declarations for generated registration.
 	routes routeSet
+	// clients contains outbound interfaces, independent of inbound route groups.
+	clients []clientDecl
 	// groups maps each package to its independently declared route prefix.
 	groups map[string]packageGroup
 	// reserved records existing identifiers that generated import aliases must avoid.
@@ -215,7 +217,7 @@ func discover(flags []string, test bool) ([]byte, error) {
 		return nil, nil
 	}
 	d.routes.applyGroups(d.groups)
-	return renderRoutes(d.routes.calls, d.reserved)
+	return renderRoutes(d.routes.calls, d.reserved, d.clients...)
 }
 
 // scanMain records the root package and scans its active main-package source files.

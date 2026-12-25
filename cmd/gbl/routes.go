@@ -21,9 +21,12 @@ func canImport(root, pkg string) bool {
 	return root == parent || strings.HasPrefix(root, parent+"/")
 }
 
-// register accepts route and Scan directives only on ordinary package functions.
+// register accepts function directives only on ordinary package functions.
 func (d *discovery) register(fn *ast.FuncDecl, pkg string, a directive) error {
 	id := fn.Name.Name
+	if a.name == clientDirective {
+		return fmt.Errorf("%s: @Client must be above an interface declaration", a.pos)
+	}
 	ordinary := fn.Recv == nil && fn.Body != nil && fn.Type.TypeParams == nil
 	if a.name == scanDirective {
 		if pkg != "" || !isMainFunction(fn) {

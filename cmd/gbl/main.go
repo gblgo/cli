@@ -38,6 +38,9 @@ Use // @Get("/users/{id}") above a function. Export it outside the main package.
 Supported verbs: @Get, @Post, @Put, @Patch, @Delete, @Head, @Options.
 Routes use annotations only. Generated Go files stay outside the project.
 Use // @Group("/api") above one package declaration for that package's route prefix.
+Use // @Client("users") above a client interface with annotated HTTP methods.
+Declare one variable of that interface type in the same file for the CLI to fill.
+Client methods may take context.Context first to propagate cancellation and deadlines.
 Register global middleware and exception handlers in code before gbl.Run().
 Use package targets for build and test. Named .go files omit generated routes.
 Use "gbl run . -port 8080" to pass flags to the application.
