@@ -186,6 +186,8 @@ type discovery struct {
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
 	clients []clientDecl
+	// before lists request hooks selected by the same scan as the clients.
+	before []requestHook
 	// groups maps each package to its independently declared route prefix.
 	groups map[string]packageGroup
 	// reserved records existing identifiers that generated import aliases must avoid.
@@ -217,6 +219,9 @@ func discover(flags []string, test bool) ([]byte, error) {
 		return nil, nil
 	}
 	d.routes.applyGroups(d.groups)
+	if err := d.bindRequestHooks(); err != nil {
+		return nil, err
+	}
 	return renderRoutes(d.routes.calls, d.reserved, d.clients...)
 }
 

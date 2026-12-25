@@ -72,9 +72,12 @@ func (g *generator) genericName(c clientDecl, base ast.Expr, indices []ast.Expr)
 	return name + "[" + strings.Join(args, ",") + "]", nil
 }
 
-func (g *generator) renderMethod(dst *bytes.Buffer, impl string, c clientDecl, m clientMethod) error {
+func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c clientDecl, m clientMethod) error {
 	paths := make(map[string]string)
 	var fields, query []string
+	if hooks != "" {
+		fields = append(fields, "Before:"+hooks)
+	}
 	fmt.Fprintf(dst, "func (%s) %s(", impl, m.name)
 	var ctx string
 	for i, p := range m.params {

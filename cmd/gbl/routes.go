@@ -22,7 +22,7 @@ func canImport(root, pkg string) bool {
 }
 
 // register accepts function directives only on ordinary package functions.
-func (d *discovery) register(fn *ast.FuncDecl, pkg string, a directive) error {
+func (d *discovery) register(file *ast.File, fn *ast.FuncDecl, pkg string, a directive) error {
 	id := fn.Name.Name
 	if a.name == clientDirective {
 		return fmt.Errorf("%s: @Client must be above an interface declaration", a.pos)
@@ -38,6 +38,9 @@ func (d *discovery) register(fn *ast.FuncDecl, pkg string, a directive) error {
 		return fmt.Errorf("%s: @Group must be above the package declaration", a.pos)
 	}
 	if !ordinary || id == "_" || id == "init" || (pkg == "" && id == mainName) {
+		if a.name == beforeRequestDirective {
+			return fmt.Errorf("%s: @BeforeRequest requires an ordinary package function", a.pos)
+		}
 		return fmt.Errorf("%s: route %s must be an ordinary package function", a.pos, id)
 	}
 	if pkg != "" && !canImport(d.root.ImportPath, pkg) {
@@ -46,6 +49,9 @@ func (d *discovery) register(fn *ast.FuncDecl, pkg string, a directive) error {
 	}
 	if pkg != "" && !fn.Name.IsExported() {
 		return fmt.Errorf("%s: export handler %s so main can reference it", a.pos, id)
+	}
+	if a.name == beforeRequestDirective {
+		return d.registerBeforeRequest(file, fn, pkg, a)
 	}
 	if fn.Type.Results.NumFields() > 1 {
 		return fmt.Errorf("%s: route %s must have at most one return value", a.pos, id)

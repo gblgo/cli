@@ -77,8 +77,17 @@ func renderRoutes(calls []routeCall, reserved map[string]bool, clients ...client
 		impl := g.unique()
 		fmt.Fprintf(&src, "%s%s = %s{}\n", g.prefix(c.pkg), c.target, impl)
 		fmt.Fprintf(&methods, "type %s struct{}\n", impl)
+		var hooks string
+		if len(c.before) > 0 {
+			hooks = g.unique()
+			fmt.Fprintf(&methods, "var %s = []func(%sHeader,*%sRequest) error{\n", hooks, g.prefix("net/http"), g.prefix(clientRuntime))
+			for _, h := range c.before {
+				fmt.Fprintf(&methods, "%s%s,\n", g.prefix(h.pkg), h.name)
+			}
+			fmt.Fprintln(&methods, "}")
+		}
 		for _, m := range c.methods {
-			if err := g.renderMethod(&methods, impl, c, m); err != nil {
+			if err := g.renderMethod(&methods, impl, hooks, c, m); err != nil {
 				return nil, fmt.Errorf("%s: %s: %w", m.pos, m.name, err)
 			}
 		}

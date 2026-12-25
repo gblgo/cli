@@ -21,6 +21,7 @@ type clientDecl struct {
 	pkg, service, target string
 	imports              fileImports
 	methods              []clientMethod
+	before               []requestHook
 }
 
 type clientMethod struct {
@@ -155,7 +156,7 @@ func (c clientDecl) parseMethod(fs *token.FileSet, field *ast.Field, consumed ma
 			if a.name == "" {
 				continue
 			}
-			if m.verb != "" || a.name == groupDirective || a.name == scanDirective || a.name == clientDirective {
+			if m.verb != "" || a.name == groupDirective || a.name == scanDirective || a.name == clientDirective || a.name == beforeRequestDirective {
 				return m, fmt.Errorf("%s: client method %s needs exactly one HTTP annotation", a.pos, m.name)
 			}
 			route, err := a.routePath()
