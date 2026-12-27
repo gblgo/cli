@@ -190,7 +190,8 @@ type discovery struct {
 	// routes collects route declarations for generated registration.
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
-	clients []clientDecl
+	clients   []clientDecl
+	consumers []consumerDecl
 	// before lists request hooks selected by the same scan as the clients.
 	before []requestHook
 	trace  bool
@@ -233,7 +234,7 @@ func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, er
 			return nil, err
 		}
 	}
-	return renderRoutes(d.routes.calls, d.reserved, d.clients...)
+	return renderRoutes(d.routes.calls, d.reserved, d.consumers, d.clients...)
 }
 
 // scanMain records the root package and scans its active main-package source files.

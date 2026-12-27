@@ -56,6 +56,9 @@ func (d *discovery) register(file *ast.File, fn *ast.FuncDecl, pkg string, a dir
 	if a.name == beforeRequestDirective {
 		return d.registerBeforeRequest(file, fn, pkg, a)
 	}
+	if a.name == consumerDirective {
+		return d.registerConsumer(file, fn, pkg, a)
+	}
 	if fn.Type.Results.NumFields() > 1 {
 		return fmt.Errorf("%s: route %s must have at most one return value", a.pos, id)
 	}

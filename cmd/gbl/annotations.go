@@ -24,6 +24,7 @@ const (
 	scanDirective          = "Scan"
 	groupDirective         = "Group"
 	clientDirective        = "Client"
+	consumerDirective      = "Consumer"
 	beforeRequestDirective = "BeforeRequest"
 	asyncDirective         = "Async"
 	workerDirective        = "Worker"
@@ -32,7 +33,7 @@ const (
 var httpDirectives = []string{"Get", "Post", "Put", "Delete", "Patch", "Head", "Options"}
 
 // directiveNames lists the supported case-sensitive annotations.
-var directiveNames = slices.Concat(httpDirectives, []string{scanDirective, groupDirective, clientDirective, beforeRequestDirective, asyncDirective, workerDirective})
+var directiveNames = slices.Concat(httpDirectives, []string{scanDirective, groupDirective, clientDirective, consumerDirective, beforeRequestDirective, asyncDirective, workerDirective})
 
 func isHTTPDirective(name string) bool { return slices.Contains(httpDirectives, name) }
 
@@ -160,6 +161,9 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 				}
 				if a.name == "" {
 					continue
+				}
+				if previous != "" && (previous == consumerDirective || a.name == consumerDirective) {
+					return fmt.Errorf("%s: @Consumer must be the only annotation on %s", a.pos, fn.Name)
 				}
 				if previous != "" && (isTaskDirective(previous) || isTaskDirective(a.name)) {
 					return fmt.Errorf("%s: task annotations must be used alone on %s", a.pos, fn.Name)

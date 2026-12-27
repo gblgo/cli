@@ -208,6 +208,26 @@ no automatic handoff. For other APIs use `requestscope.Wrap(task)` or
 Long-lived tasks retain their snapshot until they exit. Projects without
 matching hooks skip both request binding and async edits.
 
+## RocketMQ consumers
+
+Import `github.com/gblgo/cloud-alibaba/rocketmq` in the application. Keep
+a blank import if only the generated registration needs the package.
+Configure `gbl.cloud.rocketmq.enabled`, `endpoint` and `group`.
+
+```go
+// @Consumer("Orders")
+func reserve(order Order) error {
+    return reserveOnce(order.ID)
+}
+```
+
+Use a package function with one JSON payload and an optional leading
+`context.Context`. Return one `error`. A topic may be registered once
+per application. Functions in selected subpackages must be exported.
+The overlay calls `Subscribe` or `SubscribeContext` during initialization.
+The handler signature and source file stay unchanged. A handler error,
+panic or timeout leaves the message for broker redelivery.
+
 ## IDE integration
 
 In trusted GBL projects, the VS Code and GoLand plugins reuse an existing CLI
