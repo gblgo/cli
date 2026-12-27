@@ -208,6 +208,25 @@ no automatic handoff. For other APIs use `requestscope.Wrap(task)` or
 Long-lived tasks retain their snapshot until they exit. Projects without
 matching hooks skip both request binding and async edits.
 
+## Mappers and transactions
+
+Use `gbl run`, `gbl build`, or `gbl test` to generate database adapters in
+the build overlay. Keep the declarations inside your scan selection. No
+generated file is written into your source tree. Plain Go commands ignore
+annotations and leave uninitialized interface variables nil.
+
+Declare a package variable of type `orm.BaseMapper[User, int64]` for CRUD.
+For custom SQL, declare an `@Mapper` interface and its package variable in
+the same file. Methods use `@Select`, `@Insert`, `@Update`, or `@Delete`
+with named parameters such as `@id`. A method without an error result
+panics on SQL failure. A method returning an error lets the caller handle it.
+
+Apply `@Transactional` or `@GlobalTransactional(timeout="30s")` to an
+ordinary package function with named parameters. The wrapper passes
+the final error result to GORM or Apache Seata. Panics propagate after
+rollback. Keep database work synchronous. See the [GORM example](../examples/microservices/database)
+and the [Seata example](../examples/microservices/seata).
+
 ## RocketMQ consumers
 
 Import `github.com/gblgo/cloud-alibaba/rocketmq` in the application. Keep

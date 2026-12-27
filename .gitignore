@@ -13,6 +13,7 @@
 !/cmd/gbl/client_scope_test.go
 !/cmd/gbl/client_tasks_test.go
 !/cmd/gbl/consumers_test.go
+!/cmd/gbl/mapper_test.go
 
 # Test binary, built with `go test -c`
 *.test

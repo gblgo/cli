@@ -190,8 +190,9 @@ type discovery struct {
 	// routes collects route declarations for generated registration.
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
-	clients   []clientDecl
-	consumers []consumerDecl
+	clients         []clientDecl
+	consumers       []consumerDecl
+	databaseSources overlay.Sources
 	// before lists request hooks selected by the same scan as the clients.
 	before []requestHook
 	trace  bool
@@ -228,6 +229,11 @@ func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, er
 	d.routes.applyGroups(d.groups)
 	if err := d.bindRequestHooks(); err != nil {
 		return nil, err
+	}
+	if len(sources) > 0 {
+		for path, data := range d.databaseSources {
+			sources[0][path] = data
+		}
 	}
 	if (len(d.before) > 0 || d.trace) && len(d.clients) > 0 && len(d.routes.calls) > 0 && len(sources) > 0 {
 		if err := d.scopeLaunches(flags, test, sources[0]); err != nil {

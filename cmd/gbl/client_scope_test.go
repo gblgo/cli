@@ -172,6 +172,27 @@ func TestRun(t *testing.T){
 	if len(sources) == 0 || bytes.Contains(routes, []byte("EnableClientHeaders")) || !bytes.Contains(routes, []byte(`Route: "/users/{id}"`)) {
 		t.Fatalf("trace-only launch or route missing: %s", routes)
 	}
+	// Both rewrites must survive when a service function starts tasks.
+	write("contrib/orm/gorm/gorm.go", "package gorm\nfunc Transaction(fn func()error)error{return fn()}\n")
+	write("app/main.go", source)
+	write("app/launch.go", strings.Replace(launch, "func launch(", "// @Transactional\nfunc launch(", 1))
+	sources = make(overlay.Sources)
+	routes, err = discover(nil, true, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited = string(sources[filepath.Join(dir, "app", "launch.go")])
+	if strings.Count(edited, overlay.LaunchMarker) != 1 || !strings.Contains(edited, ".Transaction(") {
+		t.Fatal(edited)
+	}
+	manifest, err = overlay.Write(t.TempDir(), routes, true, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("go", "test", "-count=1", "-timeout=10s", "-overlay="+manifest, ".")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s\n%s", err, output, edited)
+	}
 }
 
 func TestClientCoverage(t *testing.T) {
