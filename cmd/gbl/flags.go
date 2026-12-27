@@ -37,7 +37,7 @@ func (g *goArgs) buildOption(name, value string, assigned bool, end int) {
 	case "cover":
 		on, _ := strconv.ParseBool(value)
 		g.cover = !assigned || on
-	case "covermode", "coverpkg":
+	case "covermode", "coverpkg", "coverprofile", "test.coverprofile":
 		g.cover = true
 	case cli.ToolExecFlag:
 		g.toolExec, g.toolExecEnd = value, end

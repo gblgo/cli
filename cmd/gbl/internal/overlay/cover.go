@@ -5,6 +5,7 @@
 package overlay
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,8 +69,10 @@ func CoverTool(args []string) error {
 	manifest, command := args[0], args[2:]
 	tool, params := command[n], command[n+1:]
 	isCover := strings.TrimSuffix(filepath.Base(tool), ".exe") == "cover"
+	var helpers map[string][]byte
 	if isCover {
-		filtered, list, err := coverInputs(manifest, params)
+		helpers = make(map[string][]byte)
+		filtered, list, err := coverInputs(manifest, params, helpers)
 		if err != nil {
 			return err
 		}
@@ -90,15 +93,29 @@ func CoverTool(args []string) error {
 			return errors.Join(err, outputErr)
 		}
 		_, err := fmt.Fprintln(os.Stdout,
-			strings.TrimRight(version.String(), "\r\n")+"-gbl-uncovered-routes-v2")
+			strings.TrimRight(version.String(), "\r\n")+"-gbl-uncovered-routes-v3")
 		return err
 	}
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	// Restore generated functions only after the user's code is instrumented.
+	for path, src := range helpers {
+		dst, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, err = dst.Write(src)
+		if err := errors.Join(err, dst.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // coverInputs pairs package inputs with their compiler outputs and removes
 // generated registration from both lists, retaining the covervars output.
-func coverInputs(manifest string, params []string) ([]string, string, error) {
+func coverInputs(manifest string, params []string, helpers map[string][]byte) ([]string, string, error) {
 	if len(params) == 1 && (params[0] == "-V" || params[0] == fullVersionFlag) {
 		return params, "", nil
 	}
@@ -110,17 +127,11 @@ func coverInputs(manifest string, params []string) ([]string, string, error) {
 	if err := json.Unmarshal(data, &files); err != nil {
 		return nil, "", err
 	}
-	// Go's coverage tool opens the original paths itself. Point it at
-	// request-scoped copies and only exclude the registration file.
-	params = append([]string(nil), params...)
 	matched := false
-	for i, arg := range params {
-		if actual := files.Replace[arg]; actual != "" {
-			if filepath.Base(arg) == "zz_gbl_routes.go" {
-				matched = true
-			} else {
-				params[i] = actual
-			}
+	for _, arg := range params {
+		if files.Replace[arg] != "" {
+			matched = true
+			break
 		}
 	}
 	if !matched {
@@ -167,17 +178,36 @@ func coverInputs(manifest string, params []string) ([]string, string, error) {
 	}
 	inputs := make([]string, 0, len(params)-first)
 	kept := []string{outputs[0]}
+	var dir string
 	for i, input := range params[first:] {
 		if actual := files.Replace[input]; actual != "" {
 			src, err := os.ReadFile(actual)
 			if err != nil {
 				return nil, "", err
 			}
-			// cmd/go still compiles this output at its original list position.
-			if err := os.WriteFile(outputs[i+1], src, 0666); err != nil {
+			if filepath.Base(input) == "zz_gbl_routes.go" {
+				// cmd/go still compiles this output at its original list position.
+				if err := os.WriteFile(outputs[i+1], src, 0666); err != nil {
+					return nil, "", err
+				}
+				continue
+			}
+			// cmd/cover reports the input basename. Keep it identical to the
+			// original file, with a private directory per package invocation.
+			if dir == "" {
+				dir, err = os.MkdirTemp(filepath.Dir(manifest), "covered-*")
+				if err != nil {
+					return nil, "", err
+				}
+			}
+			if at := bytes.LastIndex(src, []byte(LaunchMarker)); at >= 0 {
+				helpers[outputs[i+1]] = src[at:]
+				src = src[:at]
+			}
+			input = filepath.Join(dir, filepath.Base(input))
+			if err := os.WriteFile(input, src, 0600); err != nil {
 				return nil, "", err
 			}
-			continue
 		}
 		inputs = append(inputs, input)
 		kept = append(kept, outputs[i+1])
