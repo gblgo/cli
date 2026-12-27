@@ -44,6 +44,12 @@ Declare one variable of that interface type in the same file for the CLI to fill
 Client methods may take context.Context first to propagate cancellation and deadlines.
 Use // @BeforeRequest above func(http.Header, *client.Request) error to prepare outgoing requests.
 Read the shared inbound snapshot and write to req.Header. Use @BeforeRequest("users") for one service.
+Native go statements in the application inherit the snapshot, including after the response.
+Submit(task) methods and function queues bind the submitting request to each task.
+Mark custom submitters with // @Async and custom long-lived consumers with // @Worker.
+Declare a package variable of type orm.BaseMapper[Model, Key] for GORM operations.
+Use // @Mapper on an interface with @Select, @Insert, @Update or @Delete SQL methods.
+Use // @Transactional on a local service function, or // @GlobalTransactional for Seata.
 Register global middleware and exception handlers in code before gbl.Run().
 Use package targets for build and test. Named .go files omit generated routes.
 Use "gbl run . -port 8080" to pass flags to the application.

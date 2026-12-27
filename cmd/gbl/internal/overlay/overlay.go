@@ -23,7 +23,10 @@ import (
 // ManifestName is also referenced by GoLand's before-launch configuration.
 const ManifestName = "overlay.json"
 
-// Sources contains request-scoped handler copies for the active application.
+// LaunchMarker separates line-preserving application code from CLI adapters.
+const LaunchMarker = "\n// gbl:launch-helpers\n"
+
+// Sources contains line-preserving replacements for the active application.
 // Keys are absolute source paths. Only the Go tool sees these replacements.
 type Sources map[string][]byte
 
@@ -38,7 +41,7 @@ func Run(goTool, action string, args []string, src []byte, cover *Coverage, sour
 			return err
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		manifest, err := Write(dir, src, action == cli.Test, sources)
+		manifest, err := write(dir, src, action == cli.Test, false, sources)
 		if err != nil {
 			return err
 		}
@@ -60,9 +63,13 @@ func Run(goTool, action string, args []string, src []byte, cover *Coverage, sour
 	return cmd.Run()
 }
 
-// Write publishes the manifest last. A build that has already read it keeps
-// its immutable source even when a later GoLand launch changes the routes.
+// Write publishes persistent IDE inputs with debugger locations for the
+// generated code. Ordinary builds must not embed temporary directory names.
 func Write(dir string, src []byte, test bool, sources ...Sources) (string, error) {
+	return write(dir, src, test, true, sources...)
+}
+
+func write(dir string, src []byte, test, debug bool, sources ...Sources) (string, error) {
 	if len(src) == 0 {
 		// An IDE build still passes -overlay after the last route is removed.
 		return publishOverlay(dir, map[string]string{})
@@ -87,6 +94,12 @@ func Write(dir string, src []byte, test bool, sources ...Sources) (string, error
 		}
 	}
 	file := filepath.Join(dir, fmt.Sprintf("routes-%x.go", sha256.Sum256(src)))
+	if debug {
+		src, err = debugLocation(dir, src, 0)
+		if err != nil {
+			return "", err
+		}
+	}
 	if err = ReplaceFile(file, src); err != nil {
 		return "", err
 	}
@@ -94,6 +107,12 @@ func Write(dir string, src []byte, test bool, sources ...Sources) (string, error
 	for _, group := range sources {
 		for original, data := range group {
 			copyPath := filepath.Join(dir, fmt.Sprintf("scope-%x.go", sha256.Sum256(data)))
+			if at := bytes.LastIndex(data, []byte(LaunchMarker)); debug && at >= 0 {
+				data, err = debugLocation(dir, data, at+len(LaunchMarker))
+				if err != nil {
+					return "", err
+				}
+			}
 			if err := ReplaceFile(copyPath, data); err != nil {
 				return "", err
 			}
@@ -101,6 +120,20 @@ func Write(dir string, src []byte, test bool, sources ...Sources) (string, error
 		}
 	}
 	return publishOverlay(dir, files)
+}
+
+// cmd/go remaps every overlay input to its original path. Give generated
+// frames a separate, readable file outside that replacement map.
+func debugLocation(dir string, data []byte, at int) ([]byte, error) {
+	path := filepath.Join(dir, fmt.Sprintf("generated-%x.go", sha256.Sum256(data[at:])))
+	if err := ReplaceFile(path, data[at:]); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	buf.Write(data[:at])
+	fmt.Fprintf(&buf, "//line %s:1:1\n", filepath.ToSlash(path))
+	buf.Write(data[at:])
+	return buf.Bytes(), nil
 }
 
 // publishOverlay writes the replacement mapping as a complete manifest and returns its path.

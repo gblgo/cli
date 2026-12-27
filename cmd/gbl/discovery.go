@@ -72,7 +72,11 @@ func (pkg sourcePackage) activeFiles(test bool) []string {
 // on early returns, including when an annotation error stops discovery.
 func listPackages(flags, targets []string, visit func(sourcePackage) error) error {
 	args := append([]string{"list", "-find", "-e", "-json=Dir,ImportPath,Name,GoFiles,CgoFiles,TestGoFiles,Module,Error"}, flags...)
-	cmd := exec.Command(cli.GoTool, append(args, targets...)...)
+	return streamPackages(append(args, targets...), visit)
+}
+
+func streamPackages[T any](args []string, visit func(T) error) error {
+	cmd := exec.Command(cli.GoTool, args...)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -84,7 +88,7 @@ func listPackages(flags, targets []string, visit func(sourcePackage) error) erro
 	}
 	dec := json.NewDecoder(out)
 	for {
-		var pkg sourcePackage
+		var pkg T
 		err = dec.Decode(&pkg)
 		if errors.Is(err, io.EOF) {
 			return cmd.Wait()
@@ -186,9 +190,12 @@ type discovery struct {
 	// routes collects route declarations for generated registration.
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
-	clients []clientDecl
+	clients         []clientDecl
+	consumers       []consumerDecl
+	databaseSources overlay.Sources
 	// before lists request hooks selected by the same scan as the clients.
 	before []requestHook
+	trace  bool
 	// groups maps each package to its independently declared route prefix.
 	groups map[string]packageGroup
 	// reserved records existing identifiers that generated import aliases must avoid.
@@ -223,12 +230,17 @@ func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, er
 	if err := d.bindRequestHooks(); err != nil {
 		return nil, err
 	}
-	if len(d.before) > 0 && len(d.clients) > 0 && len(d.routes.calls) > 0 && len(sources) > 0 {
-		if err := d.scopeClients(flags, sources[0]); err != nil {
+	if len(sources) > 0 {
+		for path, data := range d.databaseSources {
+			sources[0][path] = data
+		}
+	}
+	if (len(d.before) > 0 || d.trace) && len(d.clients) > 0 && len(d.routes.calls) > 0 && len(sources) > 0 {
+		if err := d.scopeLaunches(flags, test, sources[0]); err != nil {
 			return nil, err
 		}
 	}
-	return renderRoutes(d.routes.calls, d.reserved, d.clients...)
+	return renderRoutes(d.routes.calls, d.reserved, d.consumers, d.clients...)
 }
 
 // scanMain records the root package and scans its active main-package source files.
