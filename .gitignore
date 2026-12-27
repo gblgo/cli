@@ -10,6 +10,8 @@
 
 # Local audit tests
 *_test.go
+!/cmd/gbl/client_scope_test.go
+!/cmd/gbl/client_tasks_test.go
 
 # Test binary, built with `go test -c`
 *.test

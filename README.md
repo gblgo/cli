@@ -95,9 +95,12 @@ var users UserClient
 ```
 
 The CLI detects an optional first `context.Context` parameter on each method.
-`users.GetUser(id)` uses the configured client timeout. Calling
-`users.CreateUser(c.Context(), user)` also propagates the handler's cancellation
-and deadline. Methods return `error` or `(T, error)`.
+`users.GetUser(id)` inherits the live context on the handler goroutine.
+An explicit context such as `users.CreateUser(c.Context(), user)` takes
+precedence. Detached tasks use the client timeout. When the OpenTelemetry
+adapter is imported in the scanned source the CLI also captures trace
+parents for supported tasks without requiring a header hook.
+Methods return `error` or `(T, error)`.
 Client methods stay separate from incoming routes and their
 `@Group` prefixes. Export the variable, methods and data types in selected
 subpackages. Use package targets with `gbl run`, `gbl build` and `gbl test`
@@ -123,12 +126,87 @@ func beforeRequest(in http.Header, req *client.Request) error {
 
 The CLI binds the hook automatically. Use `@BeforeRequest("user-service")` to
 limit it to one service. Global hooks run first. An error stops the send.
-With matching GBL core, CLI and client versions, calls from the same handler
-share one read-only snapshot of the inbound headers. Change only `req.Header`,
-which belongs to this outgoing request. Hooks get a nil `in` for independent
-background calls. The overlay follows direct calls to local functions and
-concrete methods. Runtime-selected interfaces and stored callbacks may
-lose the association with the handler.
+Use matching GBL core, CLI and client versions. With a matching hook, GBL
+clones inbound headers once per matched request before middleware runs.
+All calls on the same goroutine share this read-only snapshot, including
+interface calls and stored function values. Write only to `req.Header`.
+An independent background call gets a nil `in`.
+
+Keep the package variable and call it from any business function. Neither
+the handler nor the service needs a context parameter for header access.
+
+```go
+// @Get("/orders/{id}")
+func getOrder(id int64) {
+    go loadUser(id)
+}
+
+func loadUser(id int64) {
+    _, _ = users.GetUser(id)
+}
+```
+
+The CLI edits only the build overlay. It captures a snapshot reference at
+native `go` statements and direct calls to `sync.WaitGroup.Go`,
+`time.AfterFunc` and `context.AfterFunc` in active application files. The
+receiver and arguments are evaluated in the caller. The snapshot remains
+available after the response finishes. Helpers under the application
+directory in the same module participate even outside `@Scan`.
+
+### Worker pools
+
+Keep using the existing submit call. The CLI captures the submitting
+request for each task, even if a different request created the pool.
+The task can run after the response. A background submission sees no
+inbound headers. Each invocation restores the previous binding on exit,
+including when the task panics.
+
+```go
+pool.Submit(func() {
+    _, _ = users.GetUser(id)
+})
+```
+
+With a matching hook, these forms work without extra annotations.
+
+- A method named `Submit` accepting one `func()` or `func() error` and
+  returning nothing, `bool` or `error`. Local implementations bind the task
+  at method entry. For external methods the CLI wraps direct calls and
+  simple local bindings such as `submit := pool.Submit` that are never
+  reassigned and whose address never escapes.
+- Direct calls to `ants.Submit`, `errgroup.Group.Go` and
+  `errgroup.Group.TryGo`. GBL imports neither library.
+- Sending a task on a channel of `func()` or `func() error`. A worker
+  launched directly with `go` or `sync.WaitGroup.Go` that ranges over
+  such a channel or receives from one in a `for {}` loop starts without
+  the creator's headers.
+
+For another queue API, annotate its local function or method once. It
+must have exactly one named task parameter of a supported type. Use
+`@Worker` on a dedicated consumer with a different loop structure and
+launch it directly, for example with `go runWorker()`.
+
+```go
+// @Async
+func enqueue(priority int, task func()) {
+    queue.Push(priority, task)
+}
+
+// @Worker
+func runWorker() {
+    for {
+        task := queue.Pop()
+        task()
+    }
+}
+```
+
+An ID sent through a channel, a dynamically selected external submit
+function, or an arbitrary goroutine created inside a dependency has
+no automatic handoff. For other APIs use `requestscope.Wrap(task)` or
+`requestscope.WrapErr(task)` from `github.com/gblgo/gbl/requestscope`.
+Long-lived tasks retain their snapshot until they exit. Projects without
+matching hooks skip both request binding and async edits.
 
 ## IDE integration
 

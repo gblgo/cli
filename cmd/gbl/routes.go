@@ -24,6 +24,9 @@ func canImport(root, pkg string) bool {
 // register accepts function directives only on ordinary package functions.
 func (d *discovery) register(file *ast.File, fn *ast.FuncDecl, pkg string, a directive) error {
 	id := fn.Name.Name
+	if isTaskDirective(a.name) {
+		return validateTaskDirective(fn, a)
+	}
 	if a.name == clientDirective {
 		return fmt.Errorf("%s: @Client must be above an interface declaration", a.pos)
 	}

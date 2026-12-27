@@ -75,15 +75,10 @@ func (g *generator) genericName(c clientDecl, base ast.Expr, indices []ast.Expr)
 func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c clientDecl, m clientMethod) error {
 	paths := make(map[string]string)
 	var fields, query []string
-	receiver := impl
-	if c.scoped {
-		receiver = "r " + impl
-		fields = append(fields, "Incoming:r.incoming")
-	}
 	if hooks != "" {
 		fields = append(fields, "Before:"+hooks)
 	}
-	fmt.Fprintf(dst, "func (%s) %s(", receiver, m.name)
+	fmt.Fprintf(dst, "func (%s) %s(", impl, m.name)
 	var ctx string
 	for i, p := range m.params {
 		name := "a" + strconv.Itoa(i)
@@ -110,7 +105,7 @@ func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c client
 		}
 	}
 	if ctx == "" {
-		ctx = g.prefix("context") + "Background()"
+		ctx = g.prefix(framework+"/requestscope") + "Context()"
 	}
 	if len(query) > 0 {
 		fields = append(fields, "Query:"+g.prefix("net/url")+"Values{"+strings.Join(query, ",")+"}")
@@ -126,7 +121,7 @@ func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c client
 	} else {
 		fmt.Fprint(dst, ") error {\nreturn ")
 	}
-	fmt.Fprintf(dst, "(%sCall{Service:%q,Method:%q,Path:[]string{", g.prefix(clientRuntime), c.service, m.verb)
+	fmt.Fprintf(dst, "(%sCall{Service:%q,Method:%q,Route:%q,Path:[]string{", g.prefix(clientRuntime), c.service, m.verb, "/"+strings.Join(m.segments, "/"))
 	for _, part := range m.segments {
 		if value, ok := paths[part]; ok {
 			fmt.Fprintf(dst, "%s,", value)

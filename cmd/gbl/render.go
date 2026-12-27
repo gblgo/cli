@@ -73,18 +73,17 @@ func renderRoutes(calls []routeCall, reserved map[string]bool, clients ...client
 	}
 	fmt.Fprintln(&src, "})")
 	var methods bytes.Buffer
+	headers := false
 	for _, c := range clients {
 		impl := g.unique()
 		fmt.Fprintf(&src, "%s%s = %s{}\n", g.prefix(c.pkg), c.target, impl)
-		if c.scoped {
-			header := g.prefix("net/http") + "Header"
-			fmt.Fprintf(&methods, "type %s struct{ incoming %s }\n", impl, header)
-			fmt.Fprintf(&methods, "func (r %s) GBLWithHeaders(h %s) any { r.incoming=h;return r }\n", impl, header)
-		} else {
-			fmt.Fprintf(&methods, "type %s struct{}\n", impl)
-		}
+		fmt.Fprintf(&methods, "type %s struct{}\n", impl)
 		var hooks string
 		if len(c.before) > 0 {
+			if !headers {
+				fmt.Fprintf(&src, "%s.EnableClientHeaders()\n", lib)
+				headers = true
+			}
 			hooks = g.unique()
 			fmt.Fprintf(&methods, "var %s = []func(%sHeader,*%sRequest) error{\n", hooks, g.prefix("net/http"), g.prefix(clientRuntime))
 			for _, h := range c.before {

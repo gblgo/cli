@@ -25,10 +25,16 @@ const (
 	groupDirective         = "Group"
 	clientDirective        = "Client"
 	beforeRequestDirective = "BeforeRequest"
+	asyncDirective         = "Async"
+	workerDirective        = "Worker"
 )
 
+var httpDirectives = []string{"Get", "Post", "Put", "Delete", "Patch", "Head", "Options"}
+
 // directiveNames lists the supported case-sensitive annotations.
-var directiveNames = [...]string{scanDirective, groupDirective, clientDirective, beforeRequestDirective, "Get", "Post", "Put", "Delete", "Patch", "Head", "Options"}
+var directiveNames = slices.Concat(httpDirectives, []string{scanDirective, groupDirective, clientDirective, beforeRequestDirective, asyncDirective, workerDirective})
+
+func isHTTPDirective(name string) bool { return slices.Contains(httpDirectives, name) }
 
 // directive retains an annotation and its source location.
 type directive struct {
@@ -45,7 +51,7 @@ func parseDirective(fs *token.FileSet, comment *ast.Comment) (directive, error) 
 		return directive{}, nil
 	}
 	name := parts[1]
-	i := slices.IndexFunc(directiveNames[:], func(s string) bool { return strings.EqualFold(name, s) })
+	i := slices.IndexFunc(directiveNames, func(s string) bool { return strings.EqualFold(name, s) })
 	if i < 0 {
 		return directive{}, nil
 	}
@@ -89,6 +95,18 @@ func (d *discovery) parseSource(file, pkg string, data []byte) error {
 
 // parseSourceSelection reads package prefixes even when Scan excludes a file's routes.
 func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected bool) error {
+	// A trace-only application needs async propagation even without header hooks.
+	const adapter = "github.com/gblgo/contrib/observability/otel"
+	if !d.trace && bytes.Contains(data, []byte(adapter)) {
+		if f, err := parser.ParseFile(token.NewFileSet(), file, data, parser.ImportsOnly); err == nil {
+			for _, imp := range f.Imports {
+				if strings.Trim(imp.Path.Value, "\"`") == adapter {
+					d.trace = true
+					break
+				}
+			}
+		}
+	}
 	test := strings.HasSuffix(file, testFileSuffix)
 	reserve := selected && pkg == "" &&
 		(bytes.Contains(data, []byte(frameworkAlias)) || bytes.Contains(data, []byte(handlerAlias)))
@@ -142,6 +160,9 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 				}
 				if a.name == "" {
 					continue
+				}
+				if previous != "" && (isTaskDirective(previous) || isTaskDirective(a.name)) {
+					return fmt.Errorf("%s: task annotations must be used alone on %s", a.pos, fn.Name)
 				}
 				if previous == beforeRequestDirective || (previous != "" && a.name == beforeRequestDirective) {
 					return fmt.Errorf("%s: @BeforeRequest must be the only annotation on %s", a.pos, fn.Name)
