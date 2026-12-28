@@ -34,7 +34,7 @@ var httpDirectives = []string{"Get", "Post", "Put", "Delete", "Patch", "Head", "
 
 // directiveNames lists the supported case-sensitive annotations.
 var directiveNames = slices.Concat(httpDirectives, []string{scanDirective, groupDirective, clientDirective, consumerDirective, beforeRequestDirective, asyncDirective, workerDirective,
-	"Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional"})
+	"Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional"}, docDirectives)
 
 func isHTTPDirective(name string) bool { return slices.Contains(httpDirectives, name) }
 
@@ -160,6 +160,8 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 				continue
 			}
 			var previous string
+			firstRoute := len(d.routes.calls)
+			var doc *routeDoc
 			for _, comment := range fn.Doc.List {
 				if consumed[comment.Pos()] {
 					continue
@@ -169,6 +171,16 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 					return err
 				}
 				if a.name == "" {
+					continue
+				}
+				if slices.Contains(docDirectives, a.name) {
+					if doc == nil {
+						doc = &routeDoc{pos: a.pos}
+					}
+					if err := doc.add(a); err != nil {
+						return err
+					}
+					consumed[comment.Pos()] = true
 					continue
 				}
 				switch a.name {
@@ -189,6 +201,14 @@ func (d *discovery) parseSourceSelection(file, pkg string, data []byte, selected
 					return err
 				}
 				consumed[comment.Pos()] = true
+			}
+			if doc != nil {
+				if firstRoute == len(d.routes.calls) {
+					return fmt.Errorf("%s: documentation on %s requires an HTTP route", doc.pos, fn.Name)
+				}
+				for i := firstRoute; i < len(d.routes.calls); i++ {
+					d.routes.calls[i].doc = doc
+				}
 			}
 		}
 	}

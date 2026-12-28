@@ -76,6 +76,28 @@ variadic handlers. At startup, `gbl.Run()` validates the complete paths, route
 conflicts, handler types and binding plans before listening. A successful build
 or a test that never starts the application can still miss a route conflict.
 
+## Optional route documentation
+
+The CLI records these comments in the generated route table. The
+[Swagger adapter](https://github.com/gblgo/contrib/tree/main/swagger)
+uses the metadata at startup. Unannotated routes still work.
+
+```go
+// @Operation("Find user")
+// @Description("Look up one user by number.")
+// @Tag("Users")
+// @Param("id", "User number", "1001")
+// @Response(200, "Found")
+// @Get("/users/{id}")
+func user(id int64) User { return User{Id: id} }
+```
+
+Repeat `@Tag` for distinct groups and `@Response` for distinct statuses.
+The third `@Param` argument is an optional quoted example. `@Hidden`
+omits a route from documentation only. Field tags such as
+`doc:"User number" example:"1001"` work without `json` tags. Use a
+matching GBL core when generating annotated routes.
+
 ## Declarative HTTP clients
 
 Import `_ "github.com/gblgo/cloud/client"` once in the application. Declare a

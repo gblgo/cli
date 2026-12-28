@@ -124,6 +124,7 @@ type routeCall struct {
 	name string
 	// paramNames preserves all source input slots.
 	paramNames []string
+	doc        *routeDoc
 }
 
 // applyGroups expands prefixes after all files in each package have been read.

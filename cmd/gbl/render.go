@@ -69,7 +69,11 @@ func renderRoutes(calls []routeCall, reserved map[string]bool, consumers []consu
 		for _, parameter := range call.paramNames {
 			fmt.Fprintf(&src, "%q,", parameter)
 		}
-		fmt.Fprintln(&src, "}},")
+		fmt.Fprint(&src, "}")
+		if call.doc != nil {
+			call.doc.render(&src, lib)
+		}
+		fmt.Fprintln(&src, "},")
 	}
 	fmt.Fprintln(&src, "})")
 	for _, c := range consumers {
