@@ -135,7 +135,7 @@ func (file *launchFile) collect() {
 				file.taskCandidate = true
 			}
 		case *ast.CallExpr:
-			if id := calleeID(n.Fun); id != nil && callbackName(id.Name) {
+			if id := calleeId(n.Fun); id != nil && callbackName(id.Name) {
 				file.callbacks = append(file.callbacks, n)
 			}
 		}
@@ -143,7 +143,7 @@ func (file *launchFile) collect() {
 	})
 }
 
-func calleeID(expr ast.Expr) *ast.Ident {
+func calleeId(expr ast.Expr) *ast.Ident {
 	switch x := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		return x

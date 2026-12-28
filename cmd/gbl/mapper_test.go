@@ -17,7 +17,7 @@ import (
 func TestDatabaseOverlay(t *testing.T) {
 	const source = `package service
 import orm "github.com/gblgo/contrib/orm/gorm"
-type user struct{ ID int64 }
+type user struct{ Id int64 }
 // @Mapper
 type UserMapper interface {
 	orm.BaseMapper[user,int64]

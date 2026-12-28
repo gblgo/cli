@@ -72,7 +72,7 @@ func (file *launchFile) indexAliases(info *types.Info) {
 				}
 				rhs := ast.Unparen(x.Rhs[i])
 				_, literal := rhs.(*ast.FuncLit)
-				_, named := info.Uses[calleeID(rhs)].(*types.Func)
+				_, named := info.Uses[calleeId(rhs)].(*types.Func)
 				if literal || named {
 					aliases[obj] = rhs
 				}
@@ -93,7 +93,7 @@ func (file *launchFile) indexAliases(info *types.Info) {
 	})
 	file.aliases = aliases
 	for _, c := range calls {
-		if id := calleeID(file.resolve(info, c.Fun)); id != nil && callbackName(id.Name) {
+		if id := calleeId(file.resolve(info, c.Fun)); id != nil && callbackName(id.Name) {
 			file.callbacks = append(file.callbacks, c)
 		}
 	}
@@ -309,7 +309,7 @@ func (r *launchEditor) isWorker(fun ast.Expr) bool {
 	case *ast.IndexListExpr:
 		base = x.X
 	}
-	fn, _ := r.info.Uses[calleeID(base)].(*types.Func)
+	fn, _ := r.info.Uses[calleeId(base)].(*types.Func)
 	return fn != nil && r.tasks[targetOf(fn)] == workerDirective
 }
 
@@ -330,7 +330,7 @@ func (r *launchEditor) captureTask(arg ast.Expr, wrap string) {
 		}
 	}
 	if call, ok := ast.Unparen(arg).(*ast.CallExpr); ok {
-		if fn, ok := r.info.Uses[calleeID(call.Fun)].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == framework+"/requestscope" && fn.Name() == wrap {
+		if fn, ok := r.info.Uses[calleeId(call.Fun)].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == framework+"/requestscope" && fn.Name() == wrap {
 			return
 		}
 	}
@@ -339,7 +339,7 @@ func (r *launchEditor) captureTask(arg ast.Expr, wrap string) {
 }
 
 func (r *launchEditor) wrapCallback(call *ast.CallExpr) {
-	fn, ok := r.info.Uses[calleeID(r.resolve(r.info, call.Fun))].(*types.Func)
+	fn, ok := r.info.Uses[calleeId(r.resolve(r.info, call.Fun))].(*types.Func)
 	if !ok || fn.Pkg() == nil || len(call.Args) == 0 {
 		return
 	}

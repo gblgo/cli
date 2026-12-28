@@ -201,7 +201,7 @@ func runWorker() {
 }
 ```
 
-An ID sent through a channel, a dynamically selected external submit
+An identifier sent through a channel, a dynamically selected external submit
 function, or an arbitrary goroutine created inside a dependency has
 no automatic handoff. For other APIs use `requestscope.Wrap(task)` or
 `requestscope.WrapErr(task)` from `github.com/gblgo/gbl/requestscope`.
@@ -236,7 +236,7 @@ Configure `gbl.cloud.rocketmq.enabled`, `endpoint` and `group`.
 ```go
 // @Consumer("Orders")
 func reserve(order Order) error {
-    return reserveOnce(order.ID)
+    return reserveOnce(order.Id)
 }
 ```
 

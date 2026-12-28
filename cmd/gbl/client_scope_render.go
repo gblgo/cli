@@ -122,7 +122,7 @@ func (r *launchEditor) instantiate(fun ast.Expr) {
 	case *ast.IndexListExpr:
 		base, n, pos = x.X, len(x.Indices), x.Indices[len(x.Indices)-1].End()
 	}
-	inst, ok := r.info.Instances[calleeID(base)]
+	inst, ok := r.info.Instances[calleeId(base)]
 	if !ok || n >= inst.TypeArgs.Len() {
 		return
 	}
