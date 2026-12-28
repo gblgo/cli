@@ -177,6 +177,13 @@ directory in the same module participate even outside `@Scan`.
 
 ### Worker pools
 
+`@Async` captures a snapshot for the submitted callback. The queue owns
+execution. `@Worker` keeps the worker loop detached from the request that
+started it. The [working example](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service)
+uses both annotations on a custom job queue. The snapshot can carry
+headers and a trace parent. Cancellation, deadlines and transactions
+stay with the original request.
+
 Keep using the existing submit call. The CLI captures the submitting
 request for each task, even if a different request created the pool.
 The task can run after the response. A background submission sees no

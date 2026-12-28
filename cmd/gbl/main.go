@@ -38,6 +38,7 @@ package is always scanned. Paths, filenames and annotations are case-sensitive.
 Use // @Get("/users/{id}") above a function. Export it outside the main package.
 Supported verbs: @Get, @Post, @Put, @Patch, @Delete, @Head, @Options.
 Optional HTTP documentation: @Operation, @Description, @Tag, @Param, @Response, @Hidden.
+Use @Async on custom task submitters and @Worker on dedicated worker loops.
 Routes use annotations only. Generated Go files stay outside the project.
 Use // @Group("/api") above one package declaration for that package's route prefix.
 Use // @Client("users") above a client interface with annotated HTTP methods.
