@@ -30,11 +30,10 @@ const usage = `Usage: ` + initUsage + `
        gbl test [go test flags] [./...]
        gbl -v    Print the CLI version and platform.
 
-Run from the main package. By default GBL scans it and all eligible subpackages
-in the same module. To limit additional files, put this directly above func main:
-  // @Scan("api", "internal/**/*Controller.go", "*Handler.go")
-Directories include descendants. Bare filenames match at any depth. The main
-package is always scanned. Paths, filenames and annotations are case-sensitive.
+Run from the directory containing func main(). GBL automatically scans the
+entire main package and its importable non-main subpackages in the same module.
+Go build constraints apply. No directory or filename convention is required.
+Annotation names are case-sensitive.
 Use // @Get("/users/{id}") above a function. Export it outside the main package.
 Supported verbs: @Get, @Post, @Put, @Patch, @Delete, @Head, @Options.
 Optional HTTP documentation: @Operation, @Description, @Tag, @Param, @Response, @Hidden.

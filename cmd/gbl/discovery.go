@@ -5,8 +5,6 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"go/ast"
@@ -17,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/gblgo/cli/cmd/gbl/internal/cli"
 	"github.com/gblgo/cli/cmd/gbl/internal/overlay"
@@ -137,56 +134,17 @@ func checkMainPackage(pkg sourcePackage) error {
 	return nil
 }
 
-// isMainFunction checks the entry signature shared by init and @Scan.
+// isMainFunction checks the entry signature required by init.
 func isMainFunction(fn *ast.FuncDecl) bool {
 	return fn.Name.Name == mainName && fn.Recv == nil && fn.Body != nil &&
 		fn.Type.TypeParams == nil && fn.Type.Params.NumFields() == 0 && fn.Type.Results.NumFields() == 0
 }
 
-// mayHaveScan probes for a Scan directive to choose the initial package-listing scope.
-func mayHaveScan() bool {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		return true
-	}
-	buf := make([]byte, 4096)
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.Type().IsRegular() || !strings.HasSuffix(name, goFileSuffix) || strings.HasSuffix(name, testFileSuffix) ||
-			name[0] == '.' || name[0] == '_' {
-			continue
-		}
-		if fileMayHaveScan(name, buf) {
-			return true
-		}
-	}
-	return false
-}
-
-// A read error or an oversized line requires the full parser to decide.
-func fileMayHaveScan(name string, buf []byte) bool {
-	file, err := os.Open(name)
-	if err != nil {
-		return true
-	}
-	defer func() { _ = file.Close() }()
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(buf, cap(buf))
-	for scanner.Scan() {
-		if bytes.Contains(scanner.Bytes(), []byte("@"+scanDirective)) {
-			return true
-		}
-	}
-	return scanner.Err() != nil
-}
-
-// discovery holds the scan rules and declarations for one invocation.
+// discovery holds the application root and declarations for one invocation.
 // Only discovered calls and reserved names are needed to generate source.
 type discovery struct {
 	// root is the entry package that determines the module and scan origin.
 	root sourcePackage
-	// plan holds the scan rules declared by the entry package.
-	plan scanPlan
 	// routes collects route declarations for generated registration.
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
@@ -204,24 +162,15 @@ type discovery struct {
 
 // discover lists active packages and renders the route table for a main package.
 func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, error) {
-	targets := []string{"."}
-	scoped := mayHaveScan()
-	if !scoped {
-		targets = append(targets, allPackages)
-	}
 	var d discovery
-	if err := listPackages(flags, targets, func(pkg sourcePackage) error {
+	// List the entry package first so every descendant uses the same module boundary.
+	if err := listPackages(flags, []string{".", allPackages}, func(pkg sourcePackage) error {
 		if d.root.Dir == "" {
 			return d.scanMain(pkg, test)
 		}
 		return d.scanPackage(pkg)
 	}); err != nil {
 		return nil, err
-	}
-	if scoped && d.root.Name == mainName {
-		if err := listPackages(flags, d.plan.targets(), d.scanPackage); err != nil {
-			return nil, err
-		}
 	}
 	if d.root.Name != mainName {
 		return nil, nil
@@ -260,7 +209,7 @@ func (d *discovery) scanMain(pkg sourcePackage, test bool) error {
 	return nil
 }
 
-// scanPackage scans eligible same-module subpackages selected by the scan plan.
+// scanPackage discovers every active file in an importable application subpackage.
 func (d *discovery) scanPackage(pkg sourcePackage) error {
 	if d.root.Name != mainName || pkg.Name == mainName || pkg.Dir == "" || pkg.Module.Path != d.root.Module.Path {
 		return nil
@@ -269,24 +218,18 @@ func (d *discovery) scanPackage(pkg sourcePackage) error {
 	if err != nil {
 		return err
 	}
-	if !filepath.IsLocal(dir) || dir == "." || (len(d.plan.rules) == 0 && !canImport(d.root.ImportPath, pkg.ImportPath)) {
+	if !filepath.IsLocal(dir) || dir == "." || !canImport(d.root.ImportPath, pkg.ImportPath) {
 		return nil
 	}
-	dir = filepath.ToSlash(dir)
 	files := pkg.activeFiles(false)
-	if !slices.ContainsFunc(files, func(file string) bool { return d.plan.matches(dir, file) }) {
+	if len(files) == 0 {
 		return nil
 	}
 	if pkg.Error != nil {
 		return errors.New(pkg.Error.Err)
 	}
 	for _, file := range files {
-		path := filepath.Join(pkg.Dir, file)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if err := d.parseSourceSelection(path, pkg.ImportPath, data, d.plan.matches(dir, file)); err != nil {
+		if err := d.scanFile(filepath.Join(pkg.Dir, file), pkg.ImportPath); err != nil {
 			return err
 		}
 	}

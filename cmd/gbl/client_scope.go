@@ -41,7 +41,7 @@ type launchFile struct {
 	taskCandidate bool
 }
 
-// scopeLaunches visits async boundaries, including helpers outside @Scan.
+// scopeLaunches visits async boundaries in the application and its same-module helpers.
 // No route, business function or client call graph is needed. The Go tool
 // still selects files according to the target platform and build tags.
 func (d *discovery) scopeLaunches(flags []string, test bool, out overlay.Sources) error {

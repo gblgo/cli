@@ -63,10 +63,19 @@ and builds. A named Go file omits generated routes.
 
 ## Discovery and validation
 
-By default, discovery includes the main package and eligible subpackages in the
-same module. Use `// @Scan("api", "*Handler.go")` above `func main()` to narrow
-subpackage selection. A single `// @Group("/users")` above a package declaration
-prefixes all selected routes in that package. Each prefix and route must start
+Run the CLI in the package containing `func main()`. Discovery includes all
+active non-test files in that package and recursively visits importable non-main
+subpackages in the same module. Routes, clients, hooks, consumers, mappers and
+transactions share this scope. Go build tags and platform constraints apply.
+
+With `cmd/server/main.go` as the entry point, the CLI reads `cmd/server/routes.go`
+and `cmd/server/orders/store.go`. It skips siblings such as `cmd/worker`, nested
+modules and internal packages the entry package cannot import. If you previously
+filtered discovery by directory or filename, review the newly included
+declarations before deploying. The CLI ignores legacy selection comments.
+
+A single `// @Group("/users")` above a package declaration
+prefixes all routes in that package. Each prefix and route must start
 with `/` and contain a nonempty segment, even when combined. For example,
 `@Get("/{id}")` becomes `/users/{id}`. Export handlers outside the main package.
 
@@ -124,7 +133,7 @@ adapter is imported in the scanned source the CLI also captures trace
 parents for supported tasks without requiring a header hook.
 Methods return `error` or `(T, error)`.
 Client methods stay separate from incoming routes and their
-`@Group` prefixes. Export the variable, methods and data types in selected
+`@Group` prefixes. Export the variable, methods and data types in
 subpackages. Use package targets with `gbl run`, `gbl build` and `gbl test`
 to include the generated implementation.
 
@@ -173,7 +182,7 @@ native `go` statements and direct calls to `sync.WaitGroup.Go`,
 `time.AfterFunc` and `context.AfterFunc` in active application files. The
 receiver and arguments are evaluated in the caller. The snapshot remains
 available after the response finishes. Helpers under the application
-directory in the same module participate even outside `@Scan`.
+directory in the same module participate even when they declare no routes.
 
 ### Worker pools
 
@@ -240,7 +249,7 @@ matching hooks skip both request binding and async edits.
 ## Mappers and transactions
 
 Use `gbl run`, `gbl build`, or `gbl test` to generate database adapters in
-the build overlay. Keep the declarations inside your scan selection. No
+the build overlay. Declare them in the entry package or its subpackages. No
 generated file is written into your source tree. Plain Go commands ignore
 annotations and leave uninitialized interface variables nil.
 
@@ -271,7 +280,7 @@ func reserve(order Order) error {
 
 Use a package function with one JSON payload and an optional leading
 `context.Context`. Return one `error`. A topic may be registered once
-per application. Functions in selected subpackages must be exported.
+per application. Functions in subpackages must be exported.
 The overlay calls `Subscribe` or `SubscribeContext` during initialization.
 The handler signature and source file stay unchanged. A handler error,
 panic or timeout leaves the message for broker redelivery.
