@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -53,6 +55,10 @@ func (g *generator) prefix(pkg string) string {
 
 // renderRoutes emits a complete route table, including an empty CLI application.
 func renderRoutes(calls []routeCall, reserved map[string]bool, consumers []consumerDecl, clients ...clientDecl) ([]byte, error) {
+	return renderApplication(calls, reserved, consumers, clients, nil)
+}
+
+func renderApplication(calls []routeCall, reserved map[string]bool, consumers []consumerDecl, clients []clientDecl, tccPackages map[string]bool) ([]byte, error) {
 	var src bytes.Buffer
 	lib := frameworkAlias
 	for i := 0; reserved[lib]; i++ {
@@ -109,6 +115,12 @@ func renderRoutes(calls []routeCall, reserved map[string]bool, consumers []consu
 		}
 	}
 	fmt.Fprintln(&src, "}")
+	// Packages already referenced by a route or client run init automatically.
+	for _, pkg := range slices.Sorted(maps.Keys(tccPackages)) {
+		if g.aliases[pkg] == "" {
+			fmt.Fprintf(&g.imports, "_ %q\n", pkg)
+		}
+	}
 	fmt.Fprintln(&g.imports, ")")
 	g.imports.Write(src.Bytes())
 	g.imports.Write(methods.Bytes())

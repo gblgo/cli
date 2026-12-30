@@ -265,6 +265,18 @@ the final error result to GORM or Apache Seata. Panics propagate after
 rollback. Keep database work synchronous. See the [GORM example](../examples/microservices/database)
 and the [Seata example](../examples/microservices/seata).
 
+## Seata TCC
+
+Place `// @TCC("inventory.reserve")` on a non-generic struct. The build overlay
+registers a pointer to its zero value using `seata.RegisterTCC`. Implement
+`Prepare`, `Commit` and `Rollback` as shown in the [TCC service](https://github.com/gblgo/examples/tree/main/microservices/seata/tcc-service).
+The CLI also imports scanned subpackages that only declare actions. The struct may be package-private. The compiler checks the callback signatures. Use `seata.Try` inside
+`@GlobalTransactional` and propagate every failure.
+
+在非泛型结构体上使用 `// @TCC("inventory.reserve")`。CLI 在构建时注册结构体指针，
+编译器检查三个回调的签名。CLI 会自动导入仅声明 TCC 动作的启动包子包，支持包内私有结构体。请在 `@GlobalTransactional` 中调用 `seata.Try` 并返回错误。
+需要自行构造实例时，在启动前手动注册并移除注解。
+
 ## RocketMQ consumers
 
 Import `github.com/gblgo/cloud-alibaba/rocketmq` in the application. Keep

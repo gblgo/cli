@@ -51,6 +51,7 @@ Mark custom submitters with // @Async and custom long-lived consumers with // @W
 Declare a package variable of type orm.BaseMapper[Model, Key] for GORM operations.
 Use // @Mapper on an interface with @Select, @Insert, @Update or @Delete SQL methods.
 Use // @Transactional on a local service function, or // @GlobalTransactional for Seata.
+Use // @TCC("action.name") on a struct implementing Seata prepare, commit and rollback.
 Register global middleware and exception handlers in code before gbl.Run().
 Use package targets for build and test. Named .go files omit generated routes.
 Use "gbl run . -port 8080" to pass flags to the application.

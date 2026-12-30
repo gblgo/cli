@@ -102,3 +102,15 @@ func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive) error {
 	w.WriteString("}\n")
 	return nil
 }
+
+var tccName = regexp.MustCompile(`^\(\s*"([A-Za-z0-9_.-]+)"\s*\)$`)
+
+// Let the compiler check callback signatures against the adapter interface.
+func (r *databaseEditor) tcc(t *ast.TypeSpec, a directive) error {
+	match := tccName.FindStringSubmatch(a.args)
+	if _, ok := t.Type.(*ast.StructType); !ok || t.Assign.IsValid() || t.TypeParams != nil || match == nil || t.Name.Name == "_" {
+		return fmt.Errorf("%s: expected @TCC(\"action.name\") on a non-generic struct", a.pos)
+	}
+	fmt.Fprintf(&r.generated, "func init(){ %sRegisterTCC(%q, new(%s)) }\n", r.prefixFor(seataPath, "seata"), match[1], t.Name.Name)
+	return nil
+}

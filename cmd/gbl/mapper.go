@@ -28,8 +28,8 @@ type databaseEditor struct {
 	consumed map[token.Pos]bool
 }
 
-func (d *discovery) parseDatabase(fs *token.FileSet, src *ast.File, path string, data []byte, used map[token.Pos]bool) error {
-	if !bytes.Contains(data, []byte("BaseMapper")) && !bytes.Contains(data, []byte("@Mapper")) && !bytes.Contains(data, []byte("Transactional")) {
+func (d *discovery) parseDatabase(fs *token.FileSet, src *ast.File, path, pkg string, data []byte, used map[token.Pos]bool) error {
+	if !bytes.Contains(data, []byte("BaseMapper")) && !bytes.Contains(data, []byte("@Mapper")) && !bytes.Contains(data, []byte("Transactional")) && !bytes.Contains(data, []byte("@TCC")) {
 		return nil
 	}
 	paths, err := importsOf(src)
@@ -55,11 +55,21 @@ func (d *discovery) parseDatabase(fs *token.FileSet, src *ast.File, path string,
 					if !x.Lparen.IsValid() {
 						doc = x.Doc
 					}
-					a, err := r.one(doc, "Mapper")
+					a, err := r.one(doc, "Mapper", "TCC")
 					if err != nil {
 						return err
 					}
-					if a.name != "" {
+					if a.name == "TCC" {
+						if err := r.tcc(t, a); err != nil {
+							return err
+						}
+						if pkg != "" {
+							if d.tccPackages == nil {
+								d.tccPackages = make(map[string]bool)
+							}
+							d.tccPackages[pkg] = true
+						}
+					} else if a.name != "" {
 						if err := r.mapper(t, a); err != nil {
 							return err
 						}

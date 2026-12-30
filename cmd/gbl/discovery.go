@@ -151,6 +151,8 @@ type discovery struct {
 	clients         []clientDecl
 	consumers       []consumerDecl
 	databaseSources overlay.Sources
+	// Import packages whose only entry point is a TCC action registration.
+	tccPackages map[string]bool
 	// before lists request hooks selected by the same scan as the clients.
 	before []requestHook
 	trace  bool
@@ -189,7 +191,7 @@ func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, er
 			return nil, err
 		}
 	}
-	return renderRoutes(d.routes.calls, d.reserved, d.consumers, d.clients...)
+	return renderApplication(d.routes.calls, d.reserved, d.consumers, d.clients, d.tccPackages)
 }
 
 // scanMain records the root package and scans its active main-package source files.

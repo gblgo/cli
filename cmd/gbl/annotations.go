@@ -33,7 +33,7 @@ var httpDirectives = []string{"Get", "Post", "Put", "Delete", "Patch", "Head", "
 
 // directiveNames lists the supported case-sensitive annotations.
 var directiveNames = slices.Concat(httpDirectives, []string{groupDirective, clientDirective, consumerDirective, beforeRequestDirective, asyncDirective, workerDirective,
-	"Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional"}, docDirectives)
+	"Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional", "TCC"}, docDirectives)
 
 func isHTTPDirective(name string) bool { return slices.Contains(httpDirectives, name) }
 
@@ -127,7 +127,7 @@ func (d *discovery) parseSource(file, pkg string, data []byte) error {
 	}
 	// Let mapper methods claim SQL directives before route discovery.
 	// Both SQL deletes and HTTP handlers use @Delete.
-	if err := d.parseDatabase(fs, src, file, data, consumed); err != nil {
+	if err := d.parseDatabase(fs, src, file, pkg, data, consumed); err != nil {
 		return err
 	}
 	for _, decl := range src.Decls {
