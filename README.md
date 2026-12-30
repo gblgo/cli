@@ -7,7 +7,7 @@ on the framework. The CLI is a separate development tool.
 
 ## Install
 
-Use Go 1.27 or later. The planned CLI version is `v0.2.0`. Until its tag is published, [build the CLI from source](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) to run the matching examples. The command below installs the latest published CLI.
+Use Go 1.27 or later. CLI `v0.2.0` supports the original Cloud Alibaba adapter. For Contrib RocketMQ, [build the current CLI from source](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) until `v0.2.1` is published. The command below installs the latest published CLI.
 
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@latest
@@ -15,7 +15,7 @@ gbl -v
 ```
 
 `gbl -v` prints the installed CLI version and platform, even offline outside
-a Go project. After publication, replace `@latest` with `@v0.2.0` to pin the
+a Go project. Replace `@latest` with `@v0.2.0` to pin the
 CLI. On Windows amd64, that build prints `gbl version v0.2.0 windows/amd64`.
 
 Run `go env GOBIN GOPATH` to find the executable directory. Use `GOBIN` when set,
@@ -278,9 +278,16 @@ If the action needs a custom constructor, remove the annotation and register the
 
 ## RocketMQ consumers
 
-Import `github.com/gblgo/cloud-alibaba/rocketmq` in the application. Keep
+Import `github.com/gblgo/contrib/mq/rocketmq` in the application. Keep
 a blank import if only the generated registration needs the package.
-Configure `gbl.cloud.rocketmq.enabled`, `endpoint` and `group`.
+Configure `gbl.mq.rocketmq.enabled`, `endpoint` and `group`.
+
+The CLI follows the adapter imported by active application files, including
+aliased and blank imports. For annotation-only applications without an
+explicit import, it checks the module requirements. The legacy
+`github.com/gblgo/cloud-alibaba/rocketmq` module keeps its own registry
+and `gbl.cloud.rocketmq` configuration. Choose one adapter per application
+so the generated subscription and the running consumer use the same registry.
 
 ```go
 // @Consumer("Orders")

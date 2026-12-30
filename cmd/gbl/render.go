@@ -55,10 +55,10 @@ func (g *generator) prefix(pkg string) string {
 
 // renderRoutes emits a complete route table, including an empty CLI application.
 func renderRoutes(calls []routeCall, reserved map[string]bool, consumers []consumerDecl, clients ...clientDecl) ([]byte, error) {
-	return renderApplication(calls, reserved, consumers, clients, nil)
+	return renderApplication(calls, reserved, consumers, clients, nil, rocketRuntime)
 }
 
-func renderApplication(calls []routeCall, reserved map[string]bool, consumers []consumerDecl, clients []clientDecl, tccPackages map[string]bool) ([]byte, error) {
+func renderApplication(calls []routeCall, reserved map[string]bool, consumers []consumerDecl, clients []clientDecl, tccPackages map[string]bool, consumerRuntime string) ([]byte, error) {
 	var src bytes.Buffer
 	lib := frameworkAlias
 	for i := 0; reserved[lib]; i++ {
@@ -87,7 +87,7 @@ func renderApplication(calls []routeCall, reserved map[string]bool, consumers []
 		if c.context {
 			method = "SubscribeContext"
 		}
-		fmt.Fprintf(&src, "%s%s(%q,%s%s)\n", g.prefix(rocketRuntime), method, c.topic, g.prefix(c.pkg), c.name)
+		fmt.Fprintf(&src, "%s%s(%q,%s%s)\n", g.prefix(consumerRuntime), method, c.topic, g.prefix(c.pkg), c.name)
 	}
 	var methods bytes.Buffer
 	headers := false
