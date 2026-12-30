@@ -322,6 +322,6 @@ live under `~/.gbl/overlays`. A built application needs no CLI or source files.
 
 ## Development
 
-Run `go test ./...` and `go vet ./...` here. Tests use temporary modules and
-loopback connections for the debug adapter. To install a local build, use
-`go install ./cmd/gbl`.
+Run `go vet ./...` here. If you have the local test files, run `go test ./...`.
+Tests use temporary modules and loopback connections for the debug adapter.
+To install a local build, use `go install ./cmd/gbl`.
