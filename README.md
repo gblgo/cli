@@ -7,15 +7,20 @@ on the framework. The CLI is a separate development tool.
 
 ## Install
 
-Use Go 1.27 or later.
+Use Go 1.27 or later. The planned CLI version is `v0.2.0`. Until its tag is published, [build the CLI from source](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) to run the matching examples. The command below installs the latest published CLI.
+
+CLI 计划发布 `v0.2.0`。发布前运行同版示例时，请[从源码构建 CLI](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)。下面的 `@latest` 命令安装的是已发布版本。
 
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@latest
 gbl -v
 ```
 
-`gbl -v` prints the installed CLI version and platform, for example
-`gbl version v1.0.2 windows/amd64`. It works offline outside a Go project.
+`gbl -v` prints the installed CLI version and platform, even offline outside
+a Go project. After publication, replace `@latest` with `@v0.2.0` to pin the
+CLI. On Windows amd64, that build prints `gbl version v0.2.0 windows/amd64`.
+
+发布后，将 `@latest` 换成 `@v0.2.0` 即可固定 CLI 版本。执行 `gbl -v` 可离线核对版本和平台。
 
 Run `go env GOBIN GOPATH` to find the executable directory. Use `GOBIN` when set,
 otherwise use the first `GOPATH` entry followed by `bin`.
