@@ -80,19 +80,21 @@ func (a directive) routePath() (string, error) {
 
 // parseSource reads all supported declarations from one active application file.
 func (d *discovery) parseSource(file, pkg string, data []byte) error {
-	// A trace-only application needs async propagation even without header hooks.
+	// Inspect imports even when an adapter is registered in an unannotated file.
 	const adapter = "github.com/gblgo/contrib/observability/otel"
-	if !d.trace && bytes.Contains(data, []byte(adapter)) {
+	test := strings.HasSuffix(file, testFileSuffix)
+	if (!d.trace && bytes.Contains(data, []byte(adapter))) || (!test && bytes.Contains(data, []byte("/rocketmq"))) {
 		if f, err := parser.ParseFile(token.NewFileSet(), file, data, parser.ImportsOnly); err == nil {
 			for _, imp := range f.Imports {
-				if strings.Trim(imp.Path.Value, "\"`") == adapter {
+				path, _ := strconv.Unquote(imp.Path.Value)
+				if path == adapter {
 					d.trace = true
-					break
+				} else if !test {
+					d.rocket.add(path)
 				}
 			}
 		}
 	}
-	test := strings.HasSuffix(file, testFileSuffix)
 	reserve := pkg == "" &&
 		(bytes.Contains(data, []byte(frameworkAlias)) || bytes.Contains(data, []byte(handlerAlias)))
 	if !reserve && (test || !bytes.Contains(data, []byte("@")) && !bytes.Contains(data, []byte("BaseMapper"))) {

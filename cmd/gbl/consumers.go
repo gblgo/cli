@@ -5,13 +5,62 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/token"
+	"os/exec"
 	"regexp"
+
+	"github.com/gblgo/cli/cmd/gbl/internal/cli"
 )
 
-const rocketRuntime = "github.com/gblgo/cloud-alibaba/rocketmq"
+const (
+	rocketRuntime       = "github.com/gblgo/contrib/mq/rocketmq"
+	legacyRocketRuntime = "github.com/gblgo/cloud-alibaba/rocketmq"
+)
+
+// Each adapter has its own subscription registry. Send every generated
+// registration to the same package the application uses, regardless of alias.
+type rocketImports struct {
+	current, legacy bool
+}
+
+func (r *rocketImports) add(path string) {
+	switch path {
+	case rocketRuntime:
+		r.current = true
+	case legacyRocketRuntime:
+		r.legacy = true
+	}
+}
+
+func (r rocketImports) resolve(goMod string) (string, error) {
+	// A consumer can rely entirely on generated imports. Ask Go to read
+	// its module file without resolving dependencies or changing the file.
+	if !r.current && !r.legacy && goMod != "" {
+		data, err := exec.Command(cli.GoTool, "mod", "edit", "-json", goMod).Output()
+		if err != nil {
+			return "", fmt.Errorf("read RocketMQ dependencies in %s: %w", goMod, err)
+		}
+		var mod struct {
+			Require []struct{ Path string }
+		}
+		if err := json.Unmarshal(data, &mod); err != nil {
+			return "", fmt.Errorf("decode RocketMQ dependencies in %s: %w", goMod, err)
+		}
+		for _, dep := range mod.Require {
+			r.add(dep.Path)
+		}
+	}
+	if r.current && r.legacy {
+		return "", fmt.Errorf("choose one RocketMQ adapter: %s or %s", rocketRuntime, legacyRocketRuntime)
+	}
+	if r.legacy {
+		return legacyRocketRuntime, nil
+	}
+	return rocketRuntime, nil
+}
 
 var topicPattern = regexp.MustCompile(`^[A-Za-z0-9_%+-]{1,127}$`)
 

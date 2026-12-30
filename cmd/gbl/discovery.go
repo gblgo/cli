@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -45,6 +46,8 @@ type sourcePackage struct {
 	Module struct {
 		// Path is the owning module's import path used to limit discovery to that module.
 		Path string
+		// GoMod identifies the active module file for annotation-only consumers.
+		GoMod string
 	}
 	// Error holds a package-loading failure reported by go list.
 	Error *struct {
@@ -150,6 +153,7 @@ type discovery struct {
 	// clients contains outbound interfaces, independent of inbound route groups.
 	clients         []clientDecl
 	consumers       []consumerDecl
+	rocket          rocketImports
 	databaseSources overlay.Sources
 	// Import packages whose only entry point is a TCC action registration.
 	tccPackages map[string]bool
@@ -191,7 +195,15 @@ func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, er
 			return nil, err
 		}
 	}
-	return renderApplication(d.routes.calls, d.reserved, d.consumers, d.clients, d.tccPackages)
+	runtime := rocketRuntime
+	if len(d.consumers) != 0 {
+		var err error
+		runtime, err = d.rocket.resolve(d.root.Module.GoMod)
+		if err != nil {
+			return nil, fmt.Errorf("%s: @Consumer: %w", d.consumers[0].pos, err)
+		}
+	}
+	return renderApplication(d.routes.calls, d.reserved, d.consumers, d.clients, d.tccPackages, runtime)
 }
 
 // scanMain records the root package and scans its active main-package source files.
