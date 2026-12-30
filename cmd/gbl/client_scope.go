@@ -41,7 +41,7 @@ type launchFile struct {
 	taskCandidate bool
 }
 
-// scopeLaunches visits async boundaries, including helpers outside @Scan.
+// scopeLaunches visits async boundaries in the application and its same-module helpers.
 // No route, business function or client call graph is needed. The Go tool
 // still selects files according to the target platform and build tags.
 func (d *discovery) scopeLaunches(flags []string, test bool, out overlay.Sources) error {
@@ -135,7 +135,7 @@ func (file *launchFile) collect() {
 				file.taskCandidate = true
 			}
 		case *ast.CallExpr:
-			if id := calleeID(n.Fun); id != nil && callbackName(id.Name) {
+			if id := calleeId(n.Fun); id != nil && callbackName(id.Name) {
 				file.callbacks = append(file.callbacks, n)
 			}
 		}
@@ -143,7 +143,7 @@ func (file *launchFile) collect() {
 	})
 }
 
-func calleeID(expr ast.Expr) *ast.Ident {
+func calleeId(expr ast.Expr) *ast.Ident {
 	switch x := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		return x

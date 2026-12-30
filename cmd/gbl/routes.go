@@ -31,12 +31,6 @@ func (d *discovery) register(file *ast.File, fn *ast.FuncDecl, pkg string, a dir
 		return fmt.Errorf("%s: @Client must be above an interface declaration", a.pos)
 	}
 	ordinary := fn.Recv == nil && fn.Body != nil && fn.Type.TypeParams == nil
-	if a.name == scanDirective {
-		if pkg != "" || !isMainFunction(fn) {
-			return fmt.Errorf("%s: @Scan must be above func main() in the application package", a.pos)
-		}
-		return d.plan.setScan(a.args, a.pos)
-	}
 	if a.name == groupDirective {
 		return fmt.Errorf("%s: @Group must be above the package declaration", a.pos)
 	}
@@ -45,10 +39,6 @@ func (d *discovery) register(file *ast.File, fn *ast.FuncDecl, pkg string, a dir
 			return fmt.Errorf("%s: @BeforeRequest requires an ordinary package function", a.pos)
 		}
 		return fmt.Errorf("%s: route %s must be an ordinary package function", a.pos, id)
-	}
-	if pkg != "" && !canImport(d.root.ImportPath, pkg) {
-		return fmt.Errorf("%s: @Scan selected internal package %s which %s cannot import",
-			a.pos, pkg, d.root.ImportPath)
 	}
 	if pkg != "" && !fn.Name.IsExported() {
 		return fmt.Errorf("%s: export handler %s so main can reference it", a.pos, id)
@@ -124,6 +114,7 @@ type routeCall struct {
 	name string
 	// paramNames preserves all source input slots.
 	paramNames []string
+	doc        *routeDoc
 }
 
 // applyGroups expands prefixes after all files in each package have been read.

@@ -63,10 +63,19 @@ and builds. A named Go file omits generated routes.
 
 ## Discovery and validation
 
-By default, discovery includes the main package and eligible subpackages in the
-same module. Use `// @Scan("api", "*Handler.go")` above `func main()` to narrow
-subpackage selection. A single `// @Group("/users")` above a package declaration
-prefixes all selected routes in that package. Each prefix and route must start
+Run the CLI in the package containing `func main()`. Discovery includes all
+active non-test files in that package and recursively visits importable non-main
+subpackages in the same module. Routes, clients, hooks, consumers, mappers and
+transactions share this scope. Go build tags and platform constraints apply.
+
+With `cmd/server/main.go` as the entry point, the CLI reads `cmd/server/routes.go`
+and `cmd/server/orders/store.go`. It skips siblings such as `cmd/worker`, nested
+modules and internal packages the entry package cannot import. If you previously
+filtered discovery by directory or filename, review the newly included
+declarations before deploying. The CLI ignores legacy selection comments.
+
+A single `// @Group("/users")` above a package declaration
+prefixes all routes in that package. Each prefix and route must start
 with `/` and contain a nonempty segment, even when combined. For example,
 `@Get("/{id}")` becomes `/users/{id}`. Export handlers outside the main package.
 
@@ -75,6 +84,28 @@ slash and nonempty path of each directive. It rejects multiple results and
 variadic handlers. At startup, `gbl.Run()` validates the complete paths, route
 conflicts, handler types and binding plans before listening. A successful build
 or a test that never starts the application can still miss a route conflict.
+
+## Optional route documentation
+
+The CLI records these comments in the generated route table. The
+[Swagger adapter](https://github.com/gblgo/contrib/tree/main/swagger)
+uses the metadata at startup. Unannotated routes still work.
+
+```go
+// @Operation("Find user")
+// @Description("Look up one user by number.")
+// @Tag("Users")
+// @Param("id", "User number", "1001")
+// @Response(200, "Found")
+// @Get("/users/{id}")
+func user(id int64) User { return User{Id: id} }
+```
+
+Repeat `@Tag` for distinct groups and `@Response` for distinct statuses.
+The third `@Param` argument is an optional quoted example. `@Hidden`
+omits a route from documentation only. Field tags such as
+`doc:"User number" example:"1001"` work without `json` tags. Use a
+matching GBL core when generating annotated routes.
 
 ## Declarative HTTP clients
 
@@ -102,7 +133,7 @@ adapter is imported in the scanned source the CLI also captures trace
 parents for supported tasks without requiring a header hook.
 Methods return `error` or `(T, error)`.
 Client methods stay separate from incoming routes and their
-`@Group` prefixes. Export the variable, methods and data types in selected
+`@Group` prefixes. Export the variable, methods and data types in
 subpackages. Use package targets with `gbl run`, `gbl build` and `gbl test`
 to include the generated implementation.
 
@@ -151,9 +182,16 @@ native `go` statements and direct calls to `sync.WaitGroup.Go`,
 `time.AfterFunc` and `context.AfterFunc` in active application files. The
 receiver and arguments are evaluated in the caller. The snapshot remains
 available after the response finishes. Helpers under the application
-directory in the same module participate even outside `@Scan`.
+directory in the same module participate even when they declare no routes.
 
 ### Worker pools
+
+`@Async` captures a snapshot for the submitted callback. The queue owns
+execution. `@Worker` keeps the worker loop detached from the request that
+started it. The [working example](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service)
+uses both annotations on a custom job queue. The snapshot can carry
+headers and a trace parent. Cancellation, deadlines and transactions
+stay with the original request.
 
 Keep using the existing submit call. The CLI captures the submitting
 request for each task, even if a different request created the pool.
@@ -201,7 +239,7 @@ func runWorker() {
 }
 ```
 
-An ID sent through a channel, a dynamically selected external submit
+An identifier sent through a channel, a dynamically selected external submit
 function, or an arbitrary goroutine created inside a dependency has
 no automatic handoff. For other APIs use `requestscope.Wrap(task)` or
 `requestscope.WrapErr(task)` from `github.com/gblgo/gbl/requestscope`.
@@ -211,7 +249,7 @@ matching hooks skip both request binding and async edits.
 ## Mappers and transactions
 
 Use `gbl run`, `gbl build`, or `gbl test` to generate database adapters in
-the build overlay. Keep the declarations inside your scan selection. No
+the build overlay. Declare them in the entry package or its subpackages. No
 generated file is written into your source tree. Plain Go commands ignore
 annotations and leave uninitialized interface variables nil.
 
@@ -227,6 +265,18 @@ the final error result to GORM or Apache Seata. Panics propagate after
 rollback. Keep database work synchronous. See the [GORM example](../examples/microservices/database)
 and the [Seata example](../examples/microservices/seata).
 
+## Seata TCC
+
+Place `// @TCC("inventory.reserve")` on a non-generic struct. The build overlay
+registers a pointer to its zero value using `seata.RegisterTCC`. Implement
+`Prepare`, `Commit` and `Rollback` as shown in the [TCC service](https://github.com/gblgo/examples/tree/main/microservices/seata/tcc-service).
+The CLI also imports scanned subpackages that only declare actions. The struct may be package-private. The compiler checks the callback signatures. Use `seata.Try` inside
+`@GlobalTransactional` and propagate every failure.
+
+在非泛型结构体上使用 `// @TCC("inventory.reserve")`。CLI 在构建时注册结构体指针，
+编译器检查三个回调的签名。CLI 会自动导入仅声明 TCC 动作的启动包子包，支持包内私有结构体。请在 `@GlobalTransactional` 中调用 `seata.Try` 并返回错误。
+需要自行构造实例时，在启动前手动注册并移除注解。
+
 ## RocketMQ consumers
 
 Import `github.com/gblgo/cloud-alibaba/rocketmq` in the application. Keep
@@ -236,13 +286,13 @@ Configure `gbl.cloud.rocketmq.enabled`, `endpoint` and `group`.
 ```go
 // @Consumer("Orders")
 func reserve(order Order) error {
-    return reserveOnce(order.ID)
+    return reserveOnce(order.Id)
 }
 ```
 
 Use a package function with one JSON payload and an optional leading
 `context.Context`. Return one `error`. A topic may be registered once
-per application. Functions in selected subpackages must be exported.
+per application. Functions in subpackages must be exported.
 The overlay calls `Subscribe` or `SubscribeContext` during initialization.
 The handler signature and source file stay unchanged. A handler error,
 panic or timeout leaves the message for broker redelivery.
@@ -272,6 +322,6 @@ live under `~/.gbl/overlays`. A built application needs no CLI or source files.
 
 ## Development
 
-Run `go test ./...` and `go vet ./...` here. Tests use temporary modules and
-loopback connections for the debug adapter. To install a local build, use
-`go install ./cmd/gbl`.
+Run `go vet ./...` here. If you have the local test files, run `go test ./...`.
+Tests use temporary modules and loopback connections for the debug adapter.
+To install a local build, use `go install ./cmd/gbl`.

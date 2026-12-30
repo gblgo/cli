@@ -30,13 +30,14 @@ const usage = `Usage: ` + initUsage + `
        gbl test [go test flags] [./...]
        gbl -v    Print the CLI version and platform.
 
-Run from the main package. By default GBL scans it and all eligible subpackages
-in the same module. To limit additional files, put this directly above func main:
-  // @Scan("api", "internal/**/*Controller.go", "*Handler.go")
-Directories include descendants. Bare filenames match at any depth. The main
-package is always scanned. Paths, filenames and annotations are case-sensitive.
+Run from the directory containing func main(). GBL automatically scans the
+entire main package and its importable non-main subpackages in the same module.
+Go build constraints apply. No directory or filename convention is required.
+Annotation names are case-sensitive.
 Use // @Get("/users/{id}") above a function. Export it outside the main package.
 Supported verbs: @Get, @Post, @Put, @Patch, @Delete, @Head, @Options.
+Optional HTTP documentation: @Operation, @Description, @Tag, @Param, @Response, @Hidden.
+Use @Async on custom task submitters and @Worker on dedicated worker loops.
 Routes use annotations only. Generated Go files stay outside the project.
 Use // @Group("/api") above one package declaration for that package's route prefix.
 Use // @Client("users") above a client interface with annotated HTTP methods.
@@ -50,6 +51,7 @@ Mark custom submitters with // @Async and custom long-lived consumers with // @W
 Declare a package variable of type orm.BaseMapper[Model, Key] for GORM operations.
 Use // @Mapper on an interface with @Select, @Insert, @Update or @Delete SQL methods.
 Use // @Transactional on a local service function, or // @GlobalTransactional for Seata.
+Use // @TCC("action.name") on a struct implementing Seata prepare, commit and rollback.
 Register global middleware and exception handlers in code before gbl.Run().
 Use package targets for build and test. Named .go files omit generated routes.
 Use "gbl run . -port 8080" to pass flags to the application.
