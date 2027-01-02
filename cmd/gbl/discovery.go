@@ -147,7 +147,10 @@ func isMainFunction(fn *ast.FuncDecl) bool {
 // Only discovered calls and reserved names are needed to generate source.
 type discovery struct {
 	// root is the entry package that determines the module and scan origin.
-	root sourcePackage
+	root       sourcePackage
+	flags      []string
+	packages   []sourcePackage
+	signatures *signatureResolver
 	// routes collects route declarations for generated registration.
 	routes routeSet
 	// clients contains outbound interfaces, independent of inbound route groups.
@@ -168,9 +171,10 @@ type discovery struct {
 
 // discover lists active packages and renders the route table for a main package.
 func discover(flags []string, test bool, sources ...overlay.Sources) ([]byte, error) {
-	var d discovery
+	d := discovery{flags: flags}
 	// List the entry package first so every descendant uses the same module boundary.
 	if err := listPackages(flags, []string{".", allPackages}, func(pkg sourcePackage) error {
+		d.packages = append(d.packages, pkg)
 		if d.root.Dir == "" {
 			return d.scanMain(pkg, test)
 		}
@@ -215,6 +219,7 @@ func (d *discovery) scanMain(pkg sourcePackage, test bool) error {
 	if pkg.Name != mainName {
 		return nil
 	}
+	d.signatures = &signatureResolver{pkg: pkg, flags: d.flags}
 	for _, file := range pkg.activeFiles(test) {
 		if err := d.scanFile(filepath.Join(pkg.Dir, file), ""); err != nil {
 			return err
@@ -242,6 +247,7 @@ func (d *discovery) scanPackage(pkg sourcePackage) error {
 	if pkg.Error != nil {
 		return errors.New(pkg.Error.Err)
 	}
+	d.signatures = &signatureResolver{pkg: pkg, flags: d.flags}
 	for _, file := range files {
 		if err := d.scanFile(filepath.Join(pkg.Dir, file), pkg.ImportPath); err != nil {
 			return err

@@ -48,9 +48,10 @@ func (d *discovery) scopeLaunches(flags []string, test bool, out overlay.Sources
 	fs := token.NewFileSet()
 	var packages []launchPackage
 	var imports []string
-	err := listPackages(flags, []string{allPackages}, func(p sourcePackage) error {
+	// The discovery pass has already listed the same active packages.
+	for _, p := range d.packages {
 		if p.Dir == "" || p.Module.Path != d.root.Module.Path || p.Name == mainName && p.Dir != d.root.Dir {
-			return nil
+			continue
 		}
 		pkg := launchPackage{path: p.ImportPath}
 		needed := false
@@ -83,10 +84,9 @@ func (d *discovery) scopeLaunches(flags []string, test bool, out overlay.Sources
 				}
 			}
 		}
+	}
+	if len(packages) == 0 {
 		return nil
-	})
-	if err != nil || len(packages) == 0 {
-		return err
 	}
 	imp, err := launchImporter(fs, flags, imports)
 	if err != nil {

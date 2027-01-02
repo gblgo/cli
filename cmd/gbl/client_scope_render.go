@@ -85,22 +85,49 @@ func (r *launchEditor) qualifier(path, name string) string {
 		if p, _ := strconv.Unquote(spec.Path.Value); p != path {
 			continue
 		}
+		alias := name
 		if spec.Name != nil {
 			switch spec.Name.Name {
 			case "_":
 				continue
 			case ".":
-				return ""
+				alias = ""
 			default:
-				return spec.Name.Name
+				alias = spec.Name.Name
 			}
 		}
-		return name
+		if path == framework+"/requestscope" && r.scopeShadowed(alias) {
+			continue
+		}
+		r.imports[path] = alias
+		return alias
 	}
 	alias := r.unique("gblScope")
 	r.imports[path] = alias
 	r.insert(r.tree.Name.End(), fmt.Sprintf("; import %s %q", alias, path))
 	return alias
+}
+
+// One qualifier is shared by all edits in this file. If a local declaration
+// hides it, leave the user's import alone and give generated code a fresh alias.
+func (r *launchEditor) scopeShadowed(alias string) bool {
+	// A generated adapter declares fn and the type parameters T0, T1, ...
+	// before it calls Capture, even when the source has no such locals.
+	if alias == "fn" || len(alias) > 1 && alias[0] == 'T' && strings.Trim(alias[1:], "0123456789") == "" {
+		return true
+	}
+	for id, obj := range r.info.Defs {
+		if obj == nil || id.Pos() < r.tree.Pos() || id.Pos() >= r.tree.End() {
+			continue
+		}
+		if _, imported := obj.(*types.PkgName); imported || obj.Parent() == nil || obj.Parent() == r.pkg.Scope() {
+			continue
+		}
+		if id.Name == alias || alias == "" && (id.Name == "Wrap" || id.Name == "WrapErr" || id.Name == "Capture") {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *launchEditor) scope() string {

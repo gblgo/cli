@@ -257,12 +257,19 @@ annotations and leave uninitialized interface variables nil.
 Declare a package variable of type `orm.BaseMapper[User, int64]` for CRUD.
 For custom SQL, declare an `@Mapper` interface and its package variable in
 the same file. Methods use `@Select`, `@Insert`, `@Update`, or `@Delete`
-with named parameters such as `@id`. A method without an error result
+with named parameters such as `@id`. Quoted SQL text, comments and MySQL
+system variables do not declare parameters. The CLI binds each occurrence
+in statement order, including repeated names and adjacent operators such
+as `@id+@id`. Values stay in driver arguments. A parameter declared as
+`[]byte` or `[]uint8` binds as one binary value in `VALUES (@data)` or
+`hex(@data)`. Use `IN (@ids)` for list expansion. A method without an error result
 panics on SQL failure. A method returning an error lets the caller handle it.
 
 Apply `@Transactional` or `@GlobalTransactional(timeout="30s")` to an
 ordinary package function with named parameters. The wrapper passes
-the final error result to GORM or Apache Seata. Panics propagate after
+the final error result to GORM or Apache Seata. The CLI checks Go type
+identity, including aliases such as `type Failure = error`. Put the error
+last. Unresolved result types stop generation. Panics propagate after
 rollback. Keep database work synchronous. See the [GORM example](../examples/microservices/database)
 and the [Seata example](../examples/microservices/seata).
 

@@ -8,8 +8,8 @@
 *.so
 *.dylib
 
-# Keep Go tests local.
-*_test.go
+# Share regression tests. Reserve this suffix for local experiments.
+*_local_test.go
 
 # Test binary, built with `go test -c`
 *.test

@@ -33,7 +33,7 @@ var httpDirectives = []string{"Get", "Post", "Put", "Delete", "Patch", "Head", "
 
 // directiveNames lists the supported case-sensitive annotations.
 var directiveNames = slices.Concat(httpDirectives, []string{groupDirective, clientDirective, consumerDirective, beforeRequestDirective, asyncDirective, workerDirective,
-	"Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional", "TCC"}, docDirectives)
+	"BodyKey", "Mapper", "Select", "Insert", "Update", "Transactional", "GlobalTransactional", "TCC"}, docDirectives)
 
 func isHTTPDirective(name string) bool { return slices.Contains(httpDirectives, name) }
 
@@ -168,6 +168,8 @@ func (d *discovery) parseSource(file, pkg string, data []byte) error {
 				continue
 			}
 			switch a.name {
+			case "BodyKey":
+				return fmt.Errorf("%s: @BodyKey requires an HTTP client method", a.pos)
 			case "Mapper", "Select", "Insert", "Update":
 				return fmt.Errorf("%s: @%s requires a Mapper interface or method", a.pos, a.name)
 			}
@@ -195,6 +197,11 @@ func (d *discovery) parseSource(file, pkg string, data []byte) error {
 			}
 		}
 	}
+	return checkUnusedDirectives(fs, src, consumed)
+}
+
+// Check placement after all supported declaration kinds have claimed their comments.
+func checkUnusedDirectives(fs *token.FileSet, src *ast.File, consumed map[token.Pos]bool) error {
 	for _, group := range src.Comments {
 		for _, comment := range group.List {
 			if consumed[comment.Pos()] {

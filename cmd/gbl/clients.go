@@ -27,6 +27,7 @@ type clientDecl struct {
 type clientMethod struct {
 	pos        token.Position
 	name, verb string
+	bodyKey    string
 	params     []clientParam
 	segments   []string
 	result     ast.Expr
@@ -156,6 +157,15 @@ func (c clientDecl) parseMethod(fs *token.FileSet, field *ast.Field, consumed ma
 			if a.name == "" {
 				continue
 			}
+			if a.name == "BodyKey" {
+				key, err := a.serviceName()
+				if err != nil || !token.IsIdentifier(key) || m.bodyKey != "" {
+					return m, fmt.Errorf("%s: expected one @BodyKey(\"parameterName\")", a.pos)
+				}
+				m.bodyKey = key
+				consumed[comment.Pos()] = true
+				continue
+			}
 			if m.verb != "" || !isHTTPDirective(a.name) {
 				return m, fmt.Errorf("%s: client method %s needs exactly one HTTP annotation", a.pos, m.name)
 			}
@@ -262,8 +272,8 @@ func (c clientDecl) bindParams(m *clientMethod) error {
 			}
 			p.binding = "context"
 		case paths[p.name]:
-			if !scalarType(p.typ) {
-				return fmt.Errorf("%s: path parameter %s must be a string, boolean or number", m.pos, p.name)
+			if !scalarType(p.typ) && !c.imports.matches(p.typ, "time", "Time") {
+				return fmt.Errorf("%s: path parameter %s must be a string, boolean, number or time.Time", m.pos, p.name)
 			}
 			p.binding = "path"
 			paths[p.name] = false
@@ -275,8 +285,8 @@ func (c clientDecl) bindParams(m *clientMethod) error {
 		case m.verb == "POST" || m.verb == "PUT" || m.verb == "PATCH":
 			p.binding = "Body"
 		default:
-			if !scalarType(p.typ) {
-				return fmt.Errorf("%s: query parameter %s must be a string, boolean or number, or use url.Values", m.pos, p.name)
+			if !scalarType(p.typ) && !c.imports.matches(p.typ, "time", "Time") {
+				return fmt.Errorf("%s: query parameter %s must be a string, boolean, number or time.Time, or use url.Values", m.pos, p.name)
 			}
 			p.binding = "queryField"
 			seen[p.binding] = true
@@ -286,6 +296,9 @@ func (c clientDecl) bindParams(m *clientMethod) error {
 			return fmt.Errorf("%s: %s has multiple %s arguments", m.pos, m.name, p.binding)
 		}
 		seen[p.binding] = true
+	}
+	if m.bodyKey != "" && !seen["Body"] {
+		return fmt.Errorf("%s: @BodyKey needs a JSON body", m.pos)
 	}
 	if seen["Query"] && seen["queryField"] {
 		return fmt.Errorf("%s: %s cannot mix url.Values with individual query parameters", m.pos, m.name)
