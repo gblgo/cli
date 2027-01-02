@@ -5,9 +5,30 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestTransactionAliases(t *testing.T) {
+	for _, directive := range []string{"Transactional", "GlobalTransactional"} {
+		dir := t.TempDir()
+		src := "package main\n// @" + directive + "\nfunc save() (id int, err Failure) {return 0,nil}\n"
+		for name, body := range map[string]string{"alias.go": "package main\ntype Failure = error", "save.go": src} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		d := discovery{}
+		if err := d.scanMain(sourcePackage{Dir: dir, ImportPath: "example.org/app", Name: "main", GoFiles: []string{"alias.go", "save.go"}}, false); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(d.databaseSources[filepath.Join(dir, "save.go")]); !strings.Contains(got, "return gblFailure") {
+			t.Fatalf("error not propagated: %s", got)
+		}
+	}
+}
 
 func TestBodyKeyOptIn(t *testing.T) {
 	for _, wrap := range []bool{true, false} {
@@ -27,6 +48,21 @@ func TestBodyKeyOptIn(t *testing.T) {
 		if strings.Contains(string(out), `"user": a1`) != wrap {
 			t.Fatal(string(out))
 		}
+	}
+}
+
+func TestTransactionWrapperLocals(t *testing.T) {
+	var d discovery
+	src := `package main
+// @Transactional
+func save(error, gblArg0 int, ids ...int) error { return nil }`
+	if err := d.parseSource("save.go", "", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	out := string(d.databaseSources["save.go"])
+	if !strings.Contains(out, "gblTx_save(gblArg1, gblArg2, gblArg3...)") ||
+		!strings.Contains(out, "func gblTx_save(error, gblArg0 int, ids ...int)") {
+		t.Fatal(out)
 	}
 }
 

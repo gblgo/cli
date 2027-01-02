@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,7 +90,7 @@ func (d *discovery) parseDatabase(fs *token.FileSet, src *ast.File, path, pkg st
 				return err
 			}
 			if a.name != "" {
-				if err := r.transaction(x, a); err != nil {
+				if err := r.transaction(x, a, d.signatures); err != nil {
 					return err
 				}
 			}
@@ -134,6 +133,31 @@ func (r *databaseEditor) one(doc *ast.CommentGroup, names ...string) (directive,
 
 func (r *databaseEditor) source(n ast.Node) string {
 	return string(r.src[r.tokens.Offset(n.Pos()):r.tokens.Offset(n.End())])
+}
+
+// Wrapper locals must not shadow imports, result types or builtins such as
+// error. Keep the original names for SQL lookup and the user's function body.
+func (r *databaseEditor) wrapperParams(fields *ast.FieldList) (string, map[string]string) {
+	names := make(map[string]string)
+	var params []string
+	next := 0
+	for _, field := range fields.List {
+		var group []string
+		for _, id := range field.Names {
+			// Each wrapper has its own scope. Reuse generated names between
+			// methods without scanning every preceding method's parameters.
+			local := "gblArg" + strconv.Itoa(next)
+			for r.names[local] {
+				next++
+				local = "gblArg" + strconv.Itoa(next)
+			}
+			next++
+			names[id.Name] = local
+			group = append(group, local)
+		}
+		params = append(params, strings.Join(group, ",")+" "+r.source(field.Type))
+	}
+	return "(" + strings.Join(params, ",") + ")", names
 }
 
 func (r *databaseEditor) prefixFor(path, name string) string {
@@ -224,8 +248,6 @@ func signature(values []string, hasError bool) string {
 	return "(" + strings.Join(values, ",") + ")"
 }
 
-var sqlParam = regexp.MustCompile(`@[\pL_][\pL\pN_]*`)
-
 func (r *databaseEditor) sqlMethod(proxy string, field *ast.Field) error {
 	fn, ok := field.Type.(*ast.FuncType)
 	if !ok || len(field.Names) != 1 || field.Names[0].Name == "_" {
@@ -243,30 +265,35 @@ func (r *databaseEditor) sqlMethod(proxy string, field *ast.Field) error {
 	if err != nil || !strings.HasPrefix(a.args, "(") || !strings.HasSuffix(a.args, ")") || strings.TrimSpace(query) == "" || raw[0] == '\'' {
 		return fmt.Errorf("%s: expected @%s(\"SQL\")", a.pos, a.name)
 	}
-	params := map[string]bool{}
+	type input struct{ binary, used bool }
+	params := make(map[string]input)
 	var names []string
-	var args []string
 	for _, f := range fn.Params.List {
 		if _, variadic := f.Type.(*ast.Ellipsis); variadic || len(f.Names) == 0 {
 			return fmt.Errorf("%s: SQL parameters must be named and non-variadic", a.pos)
 		}
+		slice, ok := ast.Unparen(f.Type).(*ast.ArrayType)
+		isBytes := ok && slice.Len == nil && (isIdent(ast.Unparen(slice.Elt), "byte") || isIdent(ast.Unparen(slice.Elt), "uint8"))
 		for _, p := range f.Names {
 			if p.Name == "_" {
 				return fmt.Errorf("%s: SQL parameters must be named", a.pos)
 			}
-			params[p.Name] = false
+			params[p.Name] = input{binary: isBytes}
 			names = append(names, p.Name)
-			args = append(args, fmt.Sprintf("%q:%s", p.Name, p))
 		}
 	}
-	for _, param := range sqlParam.FindAllString(query, -1) {
-		if _, ok := params[param[1:]]; !ok {
-			return fmt.Errorf("%s: unknown SQL parameter %s", a.pos, param)
+	markers := sqlParameters(query)
+	for i, param := range markers {
+		info, ok := params[param.name]
+		if !ok {
+			return fmt.Errorf("%s: unknown SQL parameter @%s", a.pos, param.name)
 		}
-		params[param[1:]] = true
+		info.used = true
+		params[param.name] = info
+		markers[i].binary = info.binary
 	}
 	for _, param := range names {
-		if !params[param] {
+		if !params[param].used {
 			return fmt.Errorf("%s: unused SQL parameter %s", a.pos, param)
 		}
 	}
@@ -281,12 +308,9 @@ func (r *databaseEditor) sqlMethod(proxy string, field *ast.Field) error {
 	} else if len(values) > 1 || len(values) == 1 && values[0] != "int64" {
 		return fmt.Errorf("%s: @%s accepts optional affected rows (int64) and optional error", a.pos, a.name)
 	}
-	bind := ""
-	if len(args) > 0 {
-		bind = ",map[string]any{" + strings.Join(args, ",") + "}"
-	}
-	call := fmt.Sprintf("%s%s(%q%s)", prefix, method, query, bind)
-	fmt.Fprintf(&r.generated, "func (%s) %s%s%s {\n", proxy, field.Names[0], r.source(fn.Params), signature(values, hasError))
+	decl, locals := r.wrapperParams(fn.Params)
+	call := fmt.Sprintf("%s%s(%s)", prefix, method, r.sqlArguments(query, markers, locals))
+	fmt.Fprintf(&r.generated, "func (%s) %s%s%s {\n", proxy, field.Names[0], decl, signature(values, hasError))
 	switch {
 	case !hasError:
 		if len(values) > 0 {

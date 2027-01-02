@@ -19,7 +19,7 @@ var globalTimeout = regexp.MustCompile(`^\(\s*timeout\s*=\s*"([^"]+)"\s*\)$`)
 
 // Move only the name of the original function. The body, its defer stack,
 // parameter types and source lines remain intact for IDE breakpoints.
-func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive) error {
+func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive, resolver *signatureResolver) error {
 	name := fn.Name.Name
 	if fn.Recv != nil || fn.Type.TypeParams != nil || fn.Body == nil || name == "init" || name == "_" || (name == mainName && r.tree.Name.Name == mainName) {
 		return fmt.Errorf("%s: @%s requires an ordinary non-generic package function", a.pos, a.name)
@@ -45,6 +45,7 @@ func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive) error {
 		}
 		boundary = r.prefixFor(ormPath, "gorm") + "Transaction("
 	}
+	decl, locals := r.wrapperParams(fn.Type.Params)
 	var args []string
 	for _, f := range fn.Type.Params.List {
 		if len(f.Names) == 0 {
@@ -54,16 +55,23 @@ func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive) error {
 			if id.Name == "_" {
 				return fmt.Errorf("%s: transaction parameters must be named", a.pos)
 			}
-			arg := id.Name
+			arg := locals[id.Name]
 			if _, ok := f.Type.(*ast.Ellipsis); ok {
 				arg += "..."
 			}
 			args = append(args, arg)
 		}
 	}
-	values, hasError := r.results(fn.Type)
-	if slices.Contains(values, "error") {
-		return fmt.Errorf("%s: put the transaction error last", a.pos)
+	values, literal := r.results(fn.Type)
+	hasError, err := resolver.errorResult(fn, r.tree)
+	if err != nil {
+		return fmt.Errorf("%s: %w", a.pos, err)
+	}
+	if hasError && !literal {
+		values = values[:len(values)-1]
+	}
+	if literal && !hasError {
+		return fmt.Errorf("%s: shadowed error type in transaction", a.pos)
 	}
 	prefix := "gblTx_"
 	for r.names[prefix+name] {
@@ -73,7 +81,7 @@ func (r *databaseEditor) transaction(fn *ast.FuncDecl, a directive) error {
 	r.insert(fn.Name.Pos(), prefix)
 	call := prefix + name + "(" + strings.Join(args, ",") + ")"
 	w := &r.generated
-	fmt.Fprintf(w, "func %s%s%s {\n", name, r.source(fn.Type.Params), signature(values, hasError))
+	fmt.Fprintf(w, "func %s%s%s {\n", name, decl, signature(values, hasError))
 	var results []string
 	for _, typ := range values {
 		v := r.unique("gblResult")
