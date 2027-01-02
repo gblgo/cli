@@ -47,7 +47,7 @@ const (
 
 // GoEnv contains the installation locations reported by the active Go tool.
 type GoEnv struct {
-	GOBIN, GOPATH string
+	GOBIN, GOPATH string // Binary override and workspace search path reported by go env.
 }
 
 // ReadGoEnv uses the same Go installation as the project commands.
