@@ -2,6 +2,7 @@
 // Use of this source code is governed by a MIT style
 // license that can be found in the LICENSE file.
 
+// Package launcher runs Go tooling and Delve with the application build overlay.
 package launcher
 
 import (

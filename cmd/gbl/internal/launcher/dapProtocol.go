@@ -115,13 +115,28 @@ func launchErrorResponse(body []byte, cause error) []byte {
 func readDAPMessage(reader *bufio.Reader) ([]byte, error) {
 	length, headers := -1, 0
 	for {
-		line, err := reader.ReadSlice('\n')
-		if err != nil {
-			return nil, err
-		}
-		headers += len(line)
-		if headers > maxDAPHeaderBytes {
-			return nil, errors.New("DAP headers too large")
+		// Bound total header bytes independently of the reader's buffer.
+		// ReadSlice invalidates previous fragments on the next read.
+		var line []byte
+		for {
+			fragment, err := reader.ReadSlice('\n')
+			headers += len(fragment)
+			if headers > maxDAPHeaderBytes {
+				return nil, errors.New("DAP headers too large")
+			}
+			if err == bufio.ErrBufferFull {
+				line = append(line, fragment...)
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if line == nil {
+				line = fragment
+			} else {
+				line = append(line, fragment...)
+			}
+			break
 		}
 		if string(line) == "\r\n" {
 			break
@@ -131,6 +146,7 @@ func readDAPMessage(reader *bufio.Reader) ([]byte, error) {
 			if length != -1 {
 				return nil, errors.New("duplicate DAP Content-Length")
 			}
+			var err error
 			length, err = strconv.Atoi(strings.TrimSpace(value))
 			if err != nil || length < 0 || length > maxDAPBodyBytes {
 				return nil, errors.New("invalid DAP Content-Length")
@@ -148,9 +164,15 @@ func readDAPMessage(reader *bufio.Reader) ([]byte, error) {
 // writeDAPMessage frames a payload by byte length. Callers sharing a writer
 // must serialize the header and body together.
 func writeDAPMessage(writer io.Writer, body []byte) error {
-	if _, err := fmt.Fprintf(writer, dapContentLength+": %d\r\n\r\n", len(body)); err != nil {
+	header := fmt.Sprintf(dapContentLength+": %d\r\n\r\n", len(body))
+	if n, err := io.WriteString(writer, header); err != nil {
 		return err
+	} else if n != len(header) {
+		return io.ErrShortWrite
 	}
-	_, err := writer.Write(body)
+	n, err := writer.Write(body)
+	if err == nil && n != len(body) {
+		return io.ErrShortWrite
+	}
 	return err
 }
