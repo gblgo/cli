@@ -92,7 +92,9 @@ func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c client
 			ctx = name
 		case "path", "queryField":
 			value := name
-			if typ != "string" {
+			if c.imports.matches(p.typ, "time", "Time") {
+				value = name + ".Format(" + g.prefix("time") + "RFC3339Nano)"
+			} else if typ != "string" {
 				value = g.prefix("fmt") + "Sprint(" + name + ")"
 			}
 			if p.binding == "path" {
@@ -101,6 +103,11 @@ func (g *generator) renderMethod(dst *bytes.Buffer, impl, hooks string, c client
 				query = append(query, fmt.Sprintf("%q:{%s}", p.name, value))
 			}
 		default:
+			// An explicit envelope is needed for a GBL route that also binds
+			// path arguments. Leave the existing raw wire format untouched otherwise.
+			if p.binding == "Body" && m.bodyKey != "" {
+				name = fmt.Sprintf("map[string]any{%q:%s}", m.bodyKey, name)
+			}
 			fields = append(fields, p.binding+":"+name)
 		}
 	}
